@@ -168,13 +168,15 @@ async function setupFixture(t) {
   ].join('\n') + '\n';
   await writeFile(join(museDir, 'sessions', 'ws1', 'muse-sess-1', 'session.v4.jsonl'), museLines, 'utf8');
 
-  async function connectClient() {
+  async function connectClient(host = 'antigravity') {
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [
         join(DIST, 'server.mjs'),
         `--data-dir=${dataDir}`,
-        '--host=antigravity',
+        '--host=' + host,
+        '--workbuddy-dir', join(base, 'cn'),
+        '--workbuddy-ai-dir=' + join(base, 'intl'),
         `--antigravity-dir=${agyDir}`,
         `--dsh-dir=${dshDir}`,
         `--muse-dir=${museDir}`,
@@ -339,4 +341,48 @@ test('MCP App initializes, exposes Antigravity entrypoints, aggregates multi-sou
   });
   assert.equal(summaryRes.isError, undefined);
   assert.match(summaryRes.content[0].text, /Token Stats/);
+});
+
+test('WorkBuddy stdio hosts default to their own edition, isolate other products and save the selected source', async (t) => {
+  const f = await setupFixture(t);
+  for (const [root, count] of [['cn', 10], ['intl', 20]]) {
+    const dir = join(f.base, root, 'projects', 'sample');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'session-1.jsonl'), JSON.stringify({
+      type: 'message', role: 'assistant', timestamp: Date.now(), sessionId: 'session-1',
+      providerData: { model: 'demo', usage: { inputTokens: count, outputTokens: 1 } },
+    }));
+  }
+  for (const [host, expected] of [['workbuddy', 11], ['workbuddy-ai', 21]]) {
+    const client = await f.connectClient(host);
+    t.after(() => client.close().catch(() => {}));
+    const call = (name, args = {}) => client.callTool({ name, arguments: args });
+    const open = await call('open_token_stats');
+    assert.equal(open.structuredContent.initialSource, host);
+    assert.equal(open.structuredContent.summary.totals.total, expected);
+    assert.equal((await call('ts_get_settings')).structuredContent.source, host);
+    assert.equal((await call('ts_get_stats')).structuredContent.activeSource, host);
+    const both = (await call('get_token_stats_summary', { source: 'all' })).structuredContent;
+    assert.deepEqual(both.sources.map(s => s.id), ['workbuddy', 'workbuddy-ai', 'all']);
+    assert.equal(both.totals.total, 32);
+    assert.equal((await call('ts_get_stats', { source: 'dsh' })).isError, true);
+    const csv = await call('ts_export_csv', { source: 'workbuddy-ai' });
+    assert.equal(csv.structuredContent.rowCount, 1);
+    assert.match(csv.structuredContent.csv, /"workbuddy-ai"/);
+    await client.close();
+  }
+  const client = await f.connectClient();
+  t.after(() => client.close().catch(() => {}));
+  const call = (name, args = {}) => client.callTool({ name, arguments: args });
+  const all = (await call('ts_get_stats', { source: 'all' })).structuredContent;
+  assert.equal(all.counts.sessions, 7);
+  assert.equal(all.totals.total, 7700 + 2_000_000 + 2250 + 32);
+  const settings = (await call('ts_get_settings')).structuredContent;
+  const save = await call('ts_save_settings', { ...settings, source: 'workbuddy-ai' });
+  assert.equal(save.structuredContent.source, 'workbuddy-ai');
+  await client.close();
+  const next = await f.connectClient();
+  t.after(() => next.close().catch(() => {}));
+  const reloaded = await next.callTool({ name: 'open_token_stats', arguments: {} });
+  assert.equal(reloaded.structuredContent.initialSource, 'workbuddy-ai');
 });

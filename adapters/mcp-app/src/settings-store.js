@@ -6,8 +6,9 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { SOURCE_LABELS } from './source-catalog.js';
 
-export const VALID_SOURCES = new Set(['antigravity', 'dsh', 'muse', 'all']);
+export const VALID_SOURCES = new Set(Object.keys(SOURCE_LABELS));
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const PRICE_FIELDS = ['input', 'cacheRead', 'cacheWrite', 'output'];
 
@@ -99,13 +100,14 @@ export function validateSettings(input) {
   return normalizeSettings(input);
 }
 
-export async function loadSettings(dataDir) {
+export async function loadSettings(dataDir, defaultSource = DEFAULT_SETTINGS.source) {
   const filePath = join(dataDir, 'settings.json');
   try {
     const raw = await readFile(filePath, 'utf8');
-    return normalizeSettings(JSON.parse(raw));
+    const saved = JSON.parse(raw);
+    return normalizeSettings({ source: defaultSource, ...saved });
   } catch {
-    return normalizeSettings(null);
+    return normalizeSettings({ source: defaultSource });
   }
 }
 

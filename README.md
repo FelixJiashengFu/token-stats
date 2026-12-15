@@ -2,7 +2,7 @@
 
 # Token Stats
 
-**在 DeepSeek Harness 里，看清每一场对话用了多少 Token、花费多少、这个月还剩多少预算。**
+**查看 DeepSeek Harness、Antigravity 和 WorkBuddy 国内版与国际版的会话用量、成本估算和月度预算。**
 
 [![检查](https://github.com/FelixJiashengFu/token-stats/actions/workflows/check.yml/badge.svg)](https://github.com/FelixJiashengFu/token-stats/actions/workflows/check.yml)
 ![源码 1.9.0](https://img.shields.io/badge/source-1.9.0-166d65?style=flat-square)
@@ -10,11 +10,11 @@
 ![平台](https://img.shields.io/badge/Windows_%7C_macOS-334155?style=flat-square)
 ![语言](https://img.shields.io/badge/中文_%7C_English-334155?style=flat-square)
 
-**[下载最新版源码 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip) · [安装与更新](INSTALL.md) · [性能实测](docs/performance.md) · [English](#english)**
+**[下载最新版源码 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip) · [WorkBuddy 安装指南](INSTALL.md#workbuddy) · [安装与更新](INSTALL.md) · [性能实测](docs/performance.md) · [English](#english)**
 
 ![深色主题的 Token 统计面板，包含用量构成、月度预算、近 30 天趋势、模型分布与可筛选的会话表](https://raw.githubusercontent.com/FelixJiashengFu/token-stats/main/docs/dashboard.png)
 
-<sub>截图由真实插件界面配合合成会话生成。运行时只统计宿主提供的会话日志。</sub>
+<sub>截图由真实插件界面配合合成会话生成。运行时统计宿主提供的会话或本机日志。</sub>
 
 </div>
 
@@ -46,7 +46,7 @@ dsh plugin --profile web add @jiashengfu/token-stats
 
 仓库同时提供 [adapters/mcp-app](adapters/mcp-app) 与 [adapters/antigravity-plugin](adapters/antigravity-plugin) 双端适配层（SEP-1865 MCP App）：
 
-- 默认读取本机 Antigravity 会话日志（`~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` 与 `conversation_summaries.db`），并支持一键切换或汇总本机 **DeepSeek Harness**（`~/.dsh/sessions`）和 **Muse Harness**（`~/.muse-harness/sessions`）日志。
+- 默认读取本机 Antigravity 会话日志（`~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` 与 `conversation_summaries.db`），并支持一键切换或汇总本机 **DeepSeek Harness**（`~/.dsh/sessions`）、**Muse Harness**（`~/.muse-harness/sessions`）、**WorkBuddy 国内版** 和 **WorkBuddy 国际版** 日志。
 - 自动注册侧边栏（`aux_pane`）与全屏面板（`global`）入口，预算与自定义单价保存在 `${PLUGIN_DATA}/settings.json`。
 
 构建并安装到 `~/.gemini/config/plugins/token-stats`：
@@ -57,6 +57,32 @@ npm ci --ignore-scripts
 npm run build
 npm run sync:antigravity
 ```
+
+### 方式三：WorkBuddy 国内版与国际版
+
+通过本地 MCP 连接器查用量。安装后可以对 WorkBuddy 说「用 token-stats 查看本月用量，再列出累计用量最高的五个会话」。支持 MCP Apps 的客户端还能打开交互面板。
+
+使用 Node.js 24，在仓库根目录运行以下命令构建一次。
+
+```bash
+cd adapters/mcp-app
+npm ci --ignore-scripts
+npm run build
+```
+
+| 要接入的客户端 | 在同一目录运行 | 首次打开的数据源 |
+| --- | --- | --- |
+| WorkBuddy 国内版 | `npm run sync:workbuddy -- cn` | `workbuddy` |
+| WorkBuddy AI 国际版 | `npm run sync:workbuddy -- intl` | `workbuddy-ai` |
+
+进入「连接器 → 自定义连接器」，找到 `token-stats` 并按提示信任。每条安装命令只更新对应客户端，写入前会备份原配置。在这两个客户端中，切换「全部」即可合并两版日志。费用按模型单价估算，实际扣除的积分以客户端账单为准。[查看路径、权限及排查方法](INSTALL.md#workbuddy)。
+
+<details>
+<summary>查看 WorkBuddy 两版合并面板（使用合成会话）</summary>
+
+![WorkBuddy 合并视图，顶部可切换版本，会话表使用 WB CN 和 WB Intl 区分来源](https://raw.githubusercontent.com/FelixJiashengFu/token-stats/main/docs/workbuddy.png)
+
+</details>
 
 ## 1.9.0 更新
 
@@ -90,7 +116,7 @@ npm run sync:antigravity
 
 ## 数据与访问范围
 
-- 插件在本地读取日志并汇总。无需额外的 API Key，不主动上传会话数据。预算和自定义价格保存在当前浏览器的 `localStorage` 中。
+- Token Stats 在本地读取日志并汇总，无需额外的 API Key。Harness 插件将设置保存在浏览器的 `localStorage`，MCP 连接器使用本地设置文件。通过 MCP 查询时，宿主可收到模型名、会话标题、ID 与用量。请按使用场景选择可信的宿主和模型。
 - 同源接口 `GET /token-stats/v1/stats` 复用宿主访问控制。完整响应含会话 ID、标题、工作目录和系统信息，不返回聊天正文。远程部署请限制访问。CSV 含 ID 和标题，分享前请脱敏。
 - 桌面端若以 `file://` 加载页面，可能无法访问同源接口。此时请使用 Harness Web 界面。
 
@@ -105,18 +131,20 @@ npm ci --ignore-scripts
 npx playwright install --only-shell chromium
 npm run test:browser
 
-# MCP App (Antigravity) build & tests
+# MCP App (Antigravity + WorkBuddy) build & tests
 cd adapters/mcp-app
 npm ci --ignore-scripts
 npm run build
 npm test
+npm run test:browser
 ```
 
 ## English
 
-Token Stats adds a bilingual usage dashboard and a compact sidebar to DeepSeek Harness, plus an MCP App (SEP-1865) plugin adapter for Antigravity. Search and export sessions, compare token usage and estimated costs by model, set a monthly budget, and monitor system resources.
+Token Stats adds a bilingual usage dashboard and a compact sidebar to DeepSeek Harness, plus an MCP App (SEP-1865) adapter for Antigravity and both editions of WorkBuddy. Search and export sessions, compare token usage and estimated costs by model, set a monthly budget, and monitor system resources.
 
-- **DeepSeek Harness (1.9.0 source)**: [download the ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip), extract it, and install the folder containing `package.json` and `cordis.patch.yml` as a local Harness plugin. For the [published npm version](https://www.npmjs.com/package/@jiashengfu/token-stats), run `dsh plugin --profile web add @jiashengfu/token-stats` with your profile name.
-- **Antigravity Plugin (MCP App)**: builds `adapters/mcp-app` into a single-file SEP-1865 UI (`app.html`) and stdio server (`server.mjs`) that reads local Antigravity transcripts (plus optional DeepSeek Harness and Muse Harness local logs), persists pricing/budget preferences in `${PLUGIN_DATA}`, and syncs to `~/.gemini/config/plugins/token-stats` via `npm run build && npm run sync:antigravity`.
+- **DeepSeek Harness (1.9.0 source)** — [download the ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip), extract it, and install the folder containing `package.json` and `cordis.patch.yml` as a local Harness plugin. For the [published npm version](https://www.npmjs.com/package/@jiashengfu/token-stats), run `dsh plugin --profile web add @jiashengfu/token-stats` with your profile name.
+- **Antigravity Plugin (MCP App)** — builds `adapters/mcp-app` into a single-file SEP-1865 UI (`app.html`) and stdio server (`server.mjs`) that reads local Antigravity transcripts (plus optional DeepSeek Harness, Muse Harness and WorkBuddy logs), persists pricing/budget preferences in `${PLUGIN_DATA}`, and syncs to `~/.gemini/config/plugins/token-stats` via `npm run build && npm run sync:antigravity`.
+- **WorkBuddy China / International** — With Node.js 24, run `cd adapters/mcp-app`, `npm ci --ignore-scripts` and `npm run build`. Run `npm run sync:workbuddy -- cn` for China or `npm run sync:workbuddy -- intl` for International. Trust `token-stats` under **Connectors → Custom connectors**. Ask for `get_token_stats_summary` with `workbuddy`, `workbuddy-ai` or `all` (both editions). The interactive dashboard requires an MCP Apps host. Costs use model rates, and actual WorkBuddy credit charges may differ.
 
 Built-in rates use a dated snapshot. Unpriced usage is excluded from budget estimates. CSV exports include session IDs and titles. Please remove personal data before [reporting an issue](https://github.com/FelixJiashengFu/token-stats/issues).

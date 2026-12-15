@@ -1,7 +1,6 @@
 /**
  * Single-file MCP App (SEP-1865) UI entry for @jiashengfu/token-stats.
- * Adapts the full bilingual Token Stats 1.9.0 dashboard to Antigravity's
- * side pane (aux_pane), inline conversation card, and full-page sidebar (global).
+ * Bilingual dashboard for WorkBuddy connectors and Antigravity MCP App surfaces.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -10,6 +9,7 @@ import {
   applyDocumentTheme,
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
+import { WORKBUDDY_SOURCES } from './source-catalog.js';
 
 const h = React.createElement;
 
@@ -36,6 +36,9 @@ const STR = {
     tokensUnit: 'token', withUsage: '有消耗会话',
     days: '天', all: '全部', metric: '指标', estCostShort: '估算成本',
     topSessions: '用量最高的会话', sourceLabel: '数据源',
+    workbuddy: 'WorkBuddy 国内版', 'workbuddy-ai': 'WorkBuddy 国际版',
+    noWorkBuddy: '未找到该版本的会话日志。请在对应客户端完成一次对话后刷新。',
+    credits: 'WorkBuddy 费用按模型单价估算，实际积分扣费请查看客户端账单。',
     priceMode: '计价方式', officialPrices: '内置价格表', customPrices: '自定义单价',
     coverage: '已计价', unpricedPart: '未计价',
     priceSources: '官方价格出处（按请求时段适用）',
@@ -78,6 +81,9 @@ const STR = {
     tokensUnit: 'tokens', withUsage: 'sessions with usage',
     days: 'd', all: 'All', metric: 'Metric', estCostShort: 'Est. cost',
     topSessions: 'Top sessions by usage', sourceLabel: 'Source',
+    workbuddy: 'WorkBuddy China', 'workbuddy-ai': 'WorkBuddy International',
+    noWorkBuddy: 'No local logs found for this edition. Finish a conversation in that client and refresh.',
+    credits: 'WorkBuddy estimates use model rates. Check the client for actual credit usage.',
     priceMode: 'Pricing', officialPrices: 'Built-in rates', customPrices: 'Custom prices',
     coverage: 'priced', unpricedPart: 'unpriced',
     priceSources: 'Official price sources (as of each request)',
@@ -104,6 +110,8 @@ const SOURCE_BADGES = {
   antigravity: 'AGY',
   dsh: 'DSH',
   muse: 'Muse',
+  workbuddy: 'WB CN',
+  'workbuddy-ai': 'WB Intl',
 };
 
 const DEFAULT_SETTINGS = {
@@ -1106,6 +1114,7 @@ const Usage = React.memo(
         h(ModelList, { data, settings, lang }),
       ),
       h(Sessions, {
+        key: activeSource,
         data,
         settings,
         lang,
@@ -1131,7 +1140,6 @@ function TokenStatsApp({ app }) {
   const [hostReady, setHostReady] = useState(false);
   const [theme, setTheme] = useState('light');
   const [lang, setLang] = useState('zh');
-  const [source, setSource] = useState('antigravity');
   const [initialArgs, setInitialArgs] = useState({ range: '', query: '', model: '' });
   const [data, setData] = useState(null);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
@@ -1143,12 +1151,12 @@ function TokenStatsApp({ app }) {
 
   const editButton = useRef(null);
   const dataRef = useRef(null);
-  const sourceRef = useRef('antigravity');
-  const inFlightRef = useRef(false);
+  const source = data?.activeSource;
+  const sourceRef = useRef();
+  const inFlightRef = useRef(null);
   const langRef = useRef(lang);
   langRef.current = lang;
   dataRef.current = data;
-  sourceRef.current = source;
 
   const callTool = async (name, args) => {
     const res = await app.callServerTool({ name, arguments: args });
@@ -1162,20 +1170,26 @@ function TokenStatsApp({ app }) {
   };
 
   const fetchStats = async ({ targetSource = sourceRef.current, force = false } = {}) => {
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
+    // A host may supply its initial source after the first request has started.
+    // A late reply must never switch the dashboard back to an older selection.
+    if (inFlightRef.current && inFlightRef.current.targetSource === targetSource && !force) return;
+    const request = { targetSource };
+    inFlightRef.current = request;
+    sourceRef.current = targetSource;
     try {
-      const args = { source: targetSource };
+      const args = targetSource ? { source: targetSource } : {};
       if (force) {
         args.force = true;
       } else if (dataRef.current?.activeSource === targetSource && dataRef.current?.revision) {
         args.revision = dataRef.current.revision;
       }
       const payload = await callTool('ts_get_stats', args);
+      if (inFlightRef.current !== request) return;
       const nextSource = payload.activeSource || targetSource;
-      setSource(nextSource);
+      sourceRef.current = nextSource;
       if (payload.settings) {
         setSettings(payload.settings);
+        if (!dataRef.current) setRefreshMs(payload.settings.refreshMs ?? 15000);
       }
       setData((prev) => mergeResponse(
         prev?.activeSource === nextSource ? prev : null,
@@ -1184,9 +1198,9 @@ function TokenStatsApp({ app }) {
       ));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : tFor(langRef.current, 'error'));
+      if (inFlightRef.current === request) setError(err instanceof Error ? err.message : tFor(langRef.current, 'error'));
     } finally {
-      inFlightRef.current = false;
+      if (inFlightRef.current === request) inFlightRef.current = null;
     }
   };
 
@@ -1208,7 +1222,7 @@ function TokenStatsApp({ app }) {
 
     app.ontoolinput = ({ arguments: args }) => {
       if (!mounted || !args) return;
-      if (args.source) setSource(args.source);
+      if (args.source) fetchStats({ targetSource: args.source });
       setInitialArgs((prev) => ({
         range: args.range || prev.range,
         query: args.query || prev.query,
@@ -1220,7 +1234,6 @@ function TokenStatsApp({ app }) {
       if (!mounted) return;
       const sc = result?.structuredContent;
       if (!sc) return;
-      if (sc.initialSource) setSource(sc.initialSource);
       setInitialArgs((prev) => ({
         range: sc.initialRange || prev.range,
         query: sc.initialQuery || prev.query,
@@ -1236,7 +1249,7 @@ function TokenStatsApp({ app }) {
       const ctx = app.getHostContext();
       applyCtx(ctx);
       setHostReady(true);
-      fetchStats({ targetSource: undefined, force: false });
+      fetchStats();
     }).catch((err) => {
       if (!mounted) return;
       setHostReady(true);
@@ -1274,8 +1287,7 @@ function TokenStatsApp({ app }) {
   const busy = indexing && !indexing.done && !indexing.error;
 
   const switchSource = (nextSource) => {
-    setSource(nextSource);
-    fetchStats({ targetSource: nextSource, force: false });
+    fetchStats({ targetSource: nextSource });
   };
 
   const toggleSettings = () => {
@@ -1316,18 +1328,15 @@ function TokenStatsApp({ app }) {
     }
   };
 
-  const sourcesList = data?.sources || [
-    { id: 'antigravity', label: 'Antigravity', available: true, sessions: 0 },
-    { id: 'dsh', label: 'DeepSeek Harness', available: true, sessions: 0 },
-    { id: 'muse', label: 'Muse Harness', available: true, sessions: 0 },
-    { id: 'all', label: lang === 'zh' ? '全部' : 'All', available: true, sessions: 0 },
-  ];
-
+  const sourcesList = data?.sources || [];
+  const isWorkBuddy = WORKBUDDY_SOURCES.includes(source);
+  const showWorkBuddyCosts = isWorkBuddy || (source === 'all'
+    && sourcesList.some(s => WORKBUDDY_SOURCES.includes(s.id) && s.sessions > 0));
   const sourceShort = (s) => {
-    if (s.id === 'all') return lang === 'zh' ? '全部' : 'All';
+    if (s.id === 'all' || WORKBUDDY_SOURCES.includes(s.id)) return t(s.id);
     if (s.id === 'dsh') return 'DeepSeek';
     if (s.id === 'muse') return 'Muse';
-    return 'Antigravity';
+    return s.label;
   };
 
   return div(
@@ -1374,6 +1383,9 @@ function TokenStatsApp({ app }) {
           data ? button(t('settings'), toggleSettings, { ref: editButton, 'aria-expanded': !!draft }) : null,
         ),
       ),
+      isWorkBuddy && !data.counts.sessions && !indexing?.error
+        ? h('div', { role: 'status', className: 'ts-note ts-status' }, t('noWorkBuddy'))
+        : null,
       busy
         ? h(
           'div',
@@ -1411,7 +1423,7 @@ function TokenStatsApp({ app }) {
           h(System, { cpu: data.cpu, gpu: data.gpu, lang }),
           div(
             'ts-note ts-footer',
-            t('estimates'),
+            showWorkBuddyCosts ? t('credits') : t('estimates'),
             official(draft ?? settings) ? ` · ${t('priceDate')} ${data.pricing.fetchedAt}` : '',
           ),
         )

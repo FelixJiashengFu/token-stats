@@ -38,18 +38,30 @@ jobs:
       - run: npm run test:browser
 
   mcp-app:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: adapters/mcp-app/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            adapters/mcp-app/package-lock.json
       - working-directory: adapters/mcp-app
         run: npm ci --ignore-scripts
       - working-directory: adapters/mcp-app
         run: npm run build
       - working-directory: adapters/mcp-app
         run: npm test
+      - if: runner.os == 'Linux'
+        run: npm ci --ignore-scripts
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps --only-shell chromium
+      - if: runner.os == 'Linux'
+        working-directory: adapters/mcp-app
+        run: npm run test:browser

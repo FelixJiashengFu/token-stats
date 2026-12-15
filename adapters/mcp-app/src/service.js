@@ -16,25 +16,19 @@ import {
 import {
   loadSettings,
   saveSettings,
-  VALID_SOURCES,
 } from './settings-store.js';
 import {
   AntigravityScanner,
   HarnessDiskScanner,
 } from './sources.js';
+import { WorkBuddyScanner } from './workbuddy.js';
+import { SOURCE_LABELS, WORKBUDDY_SOURCES, sourcesForHost } from './source-catalog.js';
 import {
   CpuSampler,
   GpuSampler,
 } from './telemetry.js';
 
 const CPU_SAMPLE_MS = 2000;
-
-const SOURCE_LABELS = {
-  antigravity: 'Antigravity',
-  dsh: 'DeepSeek Harness',
-  muse: 'Muse Harness',
-  all: '全部汇总 / All',
-};
 
 function dashboardRow(s) {
   return {
@@ -108,14 +102,22 @@ export function createTokenStatsService({
   antigravityDir,
   dshDir,
   museDir,
+  workbuddyDir,
+  workbuddyAiDir,
+  host,
   enableTelemetry = true,
 }) {
+  const sourceIds = sourcesForHost(host);
+  const defaultSource = WORKBUDDY_SOURCES.includes(host) ? host : 'antigravity';
   const scanners = {
     antigravity: new AntigravityScanner(antigravityDir),
     dsh: new HarnessDiskScanner(dshDir, 'dsh'),
     muse: new HarnessDiskScanner(museDir, 'muse'),
+    workbuddy: new WorkBuddyScanner(workbuddyDir, 'workbuddy'),
+    'workbuddy-ai': new WorkBuddyScanner(workbuddyAiDir, 'workbuddy-ai'),
   };
 
+  const activeIds = sourceIds.filter(id => id !== 'all');
   const cpu = enableTelemetry ? new CpuSampler() : null;
   const gpu = enableTelemetry ? new GpuSampler() : null;
   let telemetryTimer = null;
@@ -133,18 +135,19 @@ export function createTokenStatsService({
 
   async function ensureSettings() {
     if (!cachedSettings) {
-      cachedSettings = await loadSettings(dataDir);
+      cachedSettings = await loadSettings(dataDir, defaultSource);
+      if (!sourceIds.includes(cachedSettings.source)) cachedSettings.source = defaultSource;
     }
     return cachedSettings;
   }
 
   function resolveSource(requested) {
-    if (requested && VALID_SOURCES.has(requested)) return requested;
-    return cachedSettings?.source || 'antigravity';
+    if (requested && !sourceIds.includes(requested)) throw new Error('Invalid source selection');
+    return requested || cachedSettings?.source || defaultSource;
   }
 
   function scannersFor(sourceKey) {
-    if (sourceKey === 'all') return [scanners.antigravity, scanners.dsh, scanners.muse];
+    if (sourceKey === 'all') return activeIds.map(id => scanners[id]);
     return [scanners[sourceKey]];
   }
 
@@ -159,7 +162,7 @@ export function createTokenStatsService({
   }
 
   async function refreshSource(sourceKey, { force = false } = {}) {
-    const list = sourceKey === 'all' ? ['antigravity', 'dsh', 'muse'] : [sourceKey];
+    const list = sourceKey === 'all' ? activeIds : [sourceKey];
     await Promise.all(list.map((k) => {
       if (!force && inFlight.has(k)) return inFlight.get(k);
       return refreshScanner(k);
@@ -194,7 +197,7 @@ export function createTokenStatsService({
       const wrapped = effectiveId === st.id ? st : { ...st, id: effectiveId };
       effectiveStates.push(wrapped);
       sourceById.set(effectiveId, st.source);
-      revById.set(effectiveId, st._rev ?? 0);
+      revById.set(effectiveId, st.source + ':' + (st._rev ?? 0));
     }
 
     const aggregate = buildAggregate(effectiveStates, now);
@@ -262,20 +265,14 @@ export function createTokenStatsService({
   }
 
   function listAvailableSources() {
-    const agyCount = scanners.antigravity.cache.size;
-    const dshCount = scanners.dsh.cache.size;
-    const museCount = scanners.muse.cache.size;
-    return [
-      { id: 'antigravity', label: SOURCE_LABELS.antigravity, available: scanners.antigravity.exists(), sessions: agyCount },
-      { id: 'dsh', label: SOURCE_LABELS.dsh, available: scanners.dsh.exists(), sessions: dshCount },
-      { id: 'muse', label: SOURCE_LABELS.muse, available: scanners.muse.exists(), sessions: museCount },
-      {
-        id: 'all',
-        label: SOURCE_LABELS.all,
-        available: scanners.antigravity.exists() || scanners.dsh.exists() || scanners.muse.exists(),
-        sessions: agyCount + dshCount + museCount,
-      },
-    ];
+    const sources = activeIds.map(id => ({
+      id, label: SOURCE_LABELS[id], available: scanners[id].exists(), sessions: scanners[id].cache.size,
+    }));
+    return [...sources, {
+      id: 'all', label: SOURCE_LABELS.all,
+      available: sources.some(s => s.available),
+      sessions: sources.reduce((sum, s) => sum + s.sessions, 0),
+    }];
   }
 
   function indexingInfo(sourceKey) {
@@ -297,7 +294,7 @@ export function createTokenStatsService({
     const settings = await ensureSettings();
     const activeSource = resolveSource(source);
     // Warm all source counts on first call or force refresh, and refresh active source.
-    if (force || !scanners.antigravity.indexingDone) {
+    if (force || activeIds.some(id => !scanners[id].indexingDone)) {
       await refreshSource('all', { force });
     } else {
       await refreshSource(activeSource, { force: false });
@@ -390,6 +387,17 @@ export function createTokenStatsService({
       `- **累计估算成本**: ${fmtMoneyVal(totalCost, currency)}${settings.mode === 'official' ? `（已计价 ${(snap.pricing.coverage.pricedShare * 100).toFixed(1)}%，未计价 ${fmtCompact(snap.pricing.coverage.unpricedTokens)}）` : '（自定义单价）'}`,
     ];
 
+    const indexing = indexingInfo(activeSource);
+    if (indexing.error || indexing.failed) {
+      lines.push('- 部分会话日志读取失败，用量可能不完整。');
+    } else if (!counts.sessions && (WORKBUDDY_SOURCES.includes(activeSource) || WORKBUDDY_SOURCES.includes(host))) {
+      lines.push('- 未找到对应版本的本地会话日志。请在该客户端完成一次对话后刷新。');
+    }
+    if (WORKBUDDY_SOURCES.includes(activeSource) ||
+      (activeSource === 'all' && snap.fullSessions.some(s => WORKBUDDY_SOURCES.includes(s.source)))) {
+      lines.push('- WorkBuddy 费用按模型单价估算，实际积分扣费请查看客户端账单。');
+    }
+
     if (topModels.length > 0) {
       lines.push('', '### 模型分布');
       for (const m of topModels) {
@@ -399,7 +407,8 @@ export function createTokenStatsService({
     if (topSessions.length > 0) {
       lines.push('', `### Top ${topSessions.length} 会话`);
       for (const s of topSessions) {
-        lines.push(`- **${s.title}** (\`${s.mainModel}\`): ${fmtCompact(s.total)} · ${s.requests} reqs`);
+        const label = activeSource === 'all' ? '[' + SOURCE_LABELS[s.source] + '] ' : '';
+        lines.push(`- ${label}**${s.title}** (\`${s.mainModel}\`): ${fmtCompact(s.total)} · ${s.requests} reqs`);
       }
     }
 
@@ -407,6 +416,7 @@ export function createTokenStatsService({
       markdown: lines.join('\n'),
       structured: {
         activeSource,
+        indexing,
         sources: listAvailableSources(),
         generatedAt: now,
         totals,
@@ -504,7 +514,8 @@ export function createTokenStatsService({
   }
 
   async function updateSettings(next) {
-    const saved = await saveSettings(dataDir, next);
+    await ensureSettings();
+    const saved = await saveSettings(dataDir, { ...next, source: resolveSource(next?.source) });
     cachedSettings = saved;
     return saved;
   }

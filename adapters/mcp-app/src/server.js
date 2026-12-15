@@ -18,6 +18,7 @@ import {
   registerAppTool,
 } from '@modelcontextprotocol/ext-apps/server';
 import { createTokenStatsService } from './service.js';
+import { sourcesForHost, WORKBUDDY_SOURCES } from './source-catalog.js';
 
 const APP_URI = 'ui://token-stats/app.html';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -30,6 +31,8 @@ function parseArgs(argv) {
     antigravityDir: process.env.TOKEN_STATS_ANTIGRAVITY_DIR || join(homedir(), '.gemini', 'antigravity'),
     dshDir: process.env.TOKEN_STATS_DSH_DIR || join(homedir(), '.dsh'),
     museDir: process.env.TOKEN_STATS_MUSE_DIR || join(homedir(), '.muse-harness'),
+    workbuddyDir: process.env.TOKEN_STATS_WORKBUDDY_DIR || join(homedir(), '.workbuddy'),
+    workbuddyAiDir: process.env.TOKEN_STATS_WORKBUDDY_AI_DIR || join(homedir(), '.workbuddy-ai'),
     enableTelemetry: true,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -44,9 +47,14 @@ function parseArgs(argv) {
     else if (arg === '--dsh-dir' && argv[i + 1]) result.dshDir = argv[++i];
     else if (arg.startsWith('--muse-dir=')) result.museDir = arg.slice('--muse-dir='.length);
     else if (arg === '--muse-dir' && argv[i + 1]) result.museDir = argv[++i];
+    else if (arg.startsWith('--workbuddy-dir=')) result.workbuddyDir = arg.slice('--workbuddy-dir='.length);
+    else if (arg === '--workbuddy-dir' && argv[i + 1]) result.workbuddyDir = argv[++i];
+    else if (arg.startsWith('--workbuddy-ai-dir=')) result.workbuddyAiDir = arg.slice('--workbuddy-ai-dir='.length);
+    else if (arg === '--workbuddy-ai-dir' && argv[i + 1]) result.workbuddyAiDir = argv[++i];
     else if (arg === '--no-telemetry') result.enableTelemetry = false;
   }
-  result.dataDir = explicitDataDir || join(homedir(), '.token-stats-mcp');
+  const settingsPath = WORKBUDDY_SOURCES.includes(result.host) ? result.host : '';
+  result.dataDir = explicitDataDir || join(homedir(), '.token-stats-mcp', settingsPath);
   return result;
 }
 
@@ -78,13 +86,12 @@ function errResult(err) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const service = createTokenStatsService({
-  dataDir: args.dataDir,
-  antigravityDir: args.antigravityDir,
-  dshDir: args.dshDir,
-  museDir: args.museDir,
-  enableTelemetry: args.enableTelemetry,
-});
+const service = createTokenStatsService(args);
+const isWorkBuddy = WORKBUDDY_SOURCES.includes(args.host);
+const sourceSchema = z.enum(sourcesForHost(args.host)).optional().describe(
+  'workbuddy = WorkBuddy China (国内版), workbuddy-ai = WorkBuddy International (国际版). '
+  + (isWorkBuddy ? 'all = both editions.' : 'Also supports antigravity, dsh (DeepSeek Harness), muse (Muse Harness) and all.'),
+);
 
 const server = new McpServer({
   name: 'token-stats',
@@ -127,9 +134,9 @@ registerAppTool(
   'open_token_stats',
   {
     title: 'Token Stats · Token 统计',
-    description: 'Open the interactive Token Stats dashboard to inspect real local token usage, cache hit rate, model cost estimates, monthly budget forecasts, session breakdown, CSV exports, and CPU/GPU telemetry.',
+    description: 'Open Token Stats for local usage including WorkBuddy China and International. Returns a text summary even without MCP Apps support. Costs are model estimates, not WorkBuddy credits.',
     inputSchema: {
-      source: z.enum(['antigravity', 'dsh', 'muse', 'all']).optional().describe('Optional data source: antigravity, dsh (DeepSeek Harness), muse (Muse Harness), or all.'),
+      source: sourceSchema,
       range: z.enum(['hourly', '7', '30', '90', '180', 'all']).optional().describe('Optional initial trend range.'),
       query: z.string().optional().describe('Optional initial session search query.'),
       model: z.string().optional().describe('Optional initial model filter.'),
@@ -138,12 +145,14 @@ registerAppTool(
       ui: {
         resourceUri: APP_URI,
       },
-      'com.google.antigravity/ui': {
-        entrypoints: [
-          { type: 'aux_pane', title: 'Token 统计', hideFloatingComposer: true },
-          { type: 'global', title: 'Token 统计' },
-        ],
-      },
+      ...(!isWorkBuddy && {
+        'com.google.antigravity/ui': {
+          entrypoints: [
+            { type: 'aux_pane', title: 'Token 统计', hideFloatingComposer: true },
+            { type: 'global', title: 'Token 统计' },
+          ],
+        },
+      }),
     },
   },
   async ({ source, range, query, model } = {}) => {
@@ -170,9 +179,9 @@ server.registerTool(
   'get_token_stats_summary',
   {
     title: 'Get Token Stats Summary',
-    description: 'Return a text and structured summary of real local token usage, cache hit rate, top models, and top sessions without opening the UI.',
+    description: 'Summarize local token usage, cache hit rate, models and sessions, including WorkBuddy China and International. Costs are model estimates, not WorkBuddy credits.',
     inputSchema: {
-      source: z.enum(['antigravity', 'dsh', 'muse', 'all']).optional().describe('Data source: antigravity, dsh, muse, or all.'),
+      source: sourceSchema,
       days: z.number().int().min(1).max(3650).optional().describe('Summary window in days (default 30).'),
       limit: z.number().int().min(1).max(100).optional().describe('Maximum models and sessions to list (default 10).'),
     },
@@ -217,7 +226,7 @@ registerAppOnlyTool(
   'ts_get_stats',
   'Fetch full or incremental Token Stats payload for the UI.',
   {
-    source: z.enum(['antigravity', 'dsh', 'muse', 'all']).optional(),
+    source: sourceSchema,
     revision: z.string().optional(),
     force: z.boolean().optional(),
   },
@@ -246,7 +255,7 @@ registerAppOnlyTool(
     currency: z.string().min(1).max(12),
     budget: z.number().finite().min(0),
     prices: z.record(z.string(), rateSchema),
-    source: z.enum(['antigravity', 'dsh', 'muse', 'all']).optional(),
+    source: sourceSchema,
     refreshMs: z.number().finite().min(0).optional(),
   },
   (input) => service.saveSettings(input),
@@ -256,7 +265,7 @@ registerAppOnlyTool(
   'ts_export_csv',
   'Export filtered sessions as an RFC-4180 CSV string with formula-injection protection.',
   {
-    source: z.enum(['antigravity', 'dsh', 'muse', 'all']).optional(),
+    source: sourceSchema,
     query: z.string().optional(),
     model: z.string().optional(),
     filter: z.enum(['allSessions', 'live', 'notPriced', 'failed']).optional(),

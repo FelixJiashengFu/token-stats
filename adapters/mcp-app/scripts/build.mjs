@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -64,6 +64,8 @@ await build({
     js: "import { createRequire as __tsCreateRequire } from 'node:module'; const require = __tsCreateRequire(import.meta.url);",
   },
 });
+
+await copyFile(join(HERE, 'workbuddy.mjs'), join(DIST_DIR, 'workbuddy.mjs'));
 
 const htmlSizeKb = Math.round(htmlBytes / 1024);
 const serverSizeKb = Math.round((await readFile(join(DIST_DIR, 'server.mjs'))).length / 1024);
