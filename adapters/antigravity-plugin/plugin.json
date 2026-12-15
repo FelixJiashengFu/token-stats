@@ -1,0 +1,18 @@
+{
+  "name": "token-stats",
+  "displayName": "Token Stats · Token 统计",
+  "version": "1.9.0",
+  "description": "Token usage, model cost estimation, monthly budget, CSV exports, and CPU/GPU monitoring dashboard for Antigravity, DeepSeek Harness, and Muse Harness.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Jiasheng Fu",
+    "url": "https://github.com/FelixJiashengFu"
+  },
+  "homepage": "https://github.com/FelixJiashengFu/token-stats",
+  "repository": "https://github.com/FelixJiashengFu/token-stats",
+  "suggestedPrompts": [
+    "打开 Token 统计面板，查看我在 Antigravity 里的真实 Token 用量和模型分布",
+    "汇总我今天和本月在 Antigravity 与 DeepSeek Harness 的 Token 消耗排行",
+    "检查各会话的缓存命中率并设置月度预算估算"
+  ]
+}

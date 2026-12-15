@@ -30,6 +30,8 @@
 
 ## 安装
 
+### 方式一：DeepSeek Harness 插件（原生 Cordis）
+
 **使用本仓库的 1.9.0**，请[下载源码 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)，解压后通过 Harness 的本地插件入口选择含 `package.json` 和 `cordis.patch.yml` 的目录。插件已包含可以直接加载的客户端，无需构建或安装开发依赖。
 
 **使用 npm 已发布版**，可运行下面的命令。将 `web` 换成你实际使用的 profile，具体版本见 [npm](https://www.npmjs.com/package/@jiashengfu/token-stats)。
@@ -39,6 +41,22 @@ dsh plugin --profile web add @jiashengfu/token-stats
 ```
 
 重启对应 profile 后刷新界面。首次打开会显示索引进度。请避免在同一 profile 同时启用多个版本。详见[安装与排查指南](INSTALL.md)。
+
+### 方式二：Antigravity 插件（MCP App）
+
+仓库同时提供 [adapters/mcp-app](adapters/mcp-app) 与 [adapters/antigravity-plugin](adapters/antigravity-plugin) 双端适配层（SEP-1865 MCP App）：
+
+- 默认读取本机 Antigravity 会话日志（`~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` 与 `conversation_summaries.db`），并支持一键切换或汇总本机 **DeepSeek Harness**（`~/.dsh/sessions`）和 **Muse Harness**（`~/.muse-harness/sessions`）日志。
+- 自动注册侧边栏（`aux_pane`）与全屏面板（`global`）入口，预算与自定义单价保存在 `${PLUGIN_DATA}/settings.json`。
+
+构建并安装到 `~/.gemini/config/plugins/token-stats`：
+
+```bash
+cd adapters/mcp-app
+npm ci --ignore-scripts
+npm run build
+npm run sync:antigravity
+```
 
 ## 1.9.0 更新
 
@@ -86,12 +104,19 @@ npm run bench
 npm ci --ignore-scripts
 npx playwright install --only-shell chromium
 npm run test:browser
+
+# MCP App (Antigravity) build & tests
+cd adapters/mcp-app
+npm ci --ignore-scripts
+npm run build
+npm test
 ```
 
 ## English
 
-Token Stats adds a bilingual usage dashboard and a compact sidebar to DeepSeek Harness. Search and export sessions, compare token usage and estimated costs by model, set a monthly budget, and monitor system resources. The plugin reads local usage events and keeps pricing preferences in your browser.
+Token Stats adds a bilingual usage dashboard and a compact sidebar to DeepSeek Harness, plus an MCP App (SEP-1865) plugin adapter for Antigravity. Search and export sessions, compare token usage and estimated costs by model, set a monthly budget, and monitor system resources.
 
-For the **1.9.0 source version**, [download the ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip), extract it, and install the folder containing `package.json` and `cordis.patch.yml` as a local Harness plugin. For the [published npm version](https://www.npmjs.com/package/@jiashengfu/token-stats), run `dsh plugin --profile web add @jiashengfu/token-stats` with your profile name. Restart that profile and refresh the page. Enable only one copy at a time.
+- **DeepSeek Harness (1.9.0 source)**: [download the ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip), extract it, and install the folder containing `package.json` and `cordis.patch.yml` as a local Harness plugin. For the [published npm version](https://www.npmjs.com/package/@jiashengfu/token-stats), run `dsh plugin --profile web add @jiashengfu/token-stats` with your profile name.
+- **Antigravity Plugin (MCP App)**: builds `adapters/mcp-app` into a single-file SEP-1865 UI (`app.html`) and stdio server (`server.mjs`) that reads local Antigravity transcripts (plus optional DeepSeek Harness and Muse Harness local logs), persists pricing/budget preferences in `${PLUGIN_DATA}`, and syncs to `~/.gemini/config/plugins/token-stats` via `npm run build && npm run sync:antigravity`.
 
 Built-in rates use a dated snapshot. Unpriced usage is excluded from budget estimates. CSV exports include session IDs and titles. Please remove personal data before [reporting an issue](https://github.com/FelixJiashengFu/token-stats/issues).

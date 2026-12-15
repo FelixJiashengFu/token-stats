@@ -15,6 +15,12 @@
 - 样式仅作用于统计面板，不再为宿主的其他侧栏入口添加外框。
 - 增加核心与宿主回归测试、浏览器交互与无障碍检查，以及跨平台 CI。
 
+### Antigravity MCP App 适配（`adapters/mcp-app` & `adapters/antigravity-plugin`）
+
+- 新增 SEP-1865 MCP App 服务端与单文件交互面板，支持 Antigravity 侧边栏（`aux_pane`）与全屏面板（`global`）入口。
+- 支持增量读取本机 Antigravity `transcript.jsonl` 与 `conversation_summaries.db`，并可切换/汇总本机 DeepSeek Harness 与 Muse Harness 会话日志。
+- 设置持久化到 `${PLUGIN_DATA}/settings.json`，支持 CSV 安全导出与 macOS/Linux/Windows CPU/内存/GPU 监控。
+
 ## 1.8.1
 
 ### 分发与安装

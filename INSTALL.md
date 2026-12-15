@@ -135,3 +135,21 @@ dsh plugin --profile web add @jiashengfu/token-stats@latest
 插件通过 Harness 的会话服务读取日志，在 Host 侧计算统计，不主动向外部统计服务上传会话数据。统计接口包含用量、会话标题等聚合信息，不包含聊天正文。
 
 统计接口复用宿主 Web 服务，没有插件独立的访问认证；同机进程可能读取统计，远程部署时请使用宿主的访问控制。
+
+## 安装为 Antigravity 插件（MCP App）
+
+如需在 **Antigravity** 中使用（在右侧辅助栏 `aux_pane` 和左侧栏全局入口打开「Token 统计」）：
+
+1. 确认本机已安装 Node.js 22+（推荐 Node 24，需内置 `node:sqlite` 与 `zlib.zstdDecompress` 支持）。
+2. 构建并同步安装到本地 Antigravity 插件目录 `~/.gemini/config/plugins/token-stats`：
+
+```bash
+git clone https://github.com/FelixJiashengFu/token-stats.git
+cd token-stats/adapters/mcp-app
+npm ci --ignore-scripts
+npm run build
+npm run sync:antigravity
+```
+
+3. 安装完成后，Antigravity 会自动发现 `~/.gemini/config/plugins/token-stats/`。可在顶部「+」面板菜单或左侧栏打开 **Token 统计**，或在对话中直接让 AI 打开 Token 统计面板或查询用量摘要。
+4. 数据源可在面板顶部切换：**Antigravity**（读取 `~/.gemini/antigravity/brain/*/logs/transcript.jsonl` 与 `conversation_summaries.db`）、**DeepSeek**（`~/.dsh/sessions`）、**Muse**（`~/.muse-harness/sessions`）或**全部汇总**。月度预算与自定义单价保存在 `${PLUGIN_DATA}/settings.json`。
