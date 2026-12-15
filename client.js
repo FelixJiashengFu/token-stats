@@ -15,7 +15,7 @@
  * and persisted in localStorage; every money figure is an estimate.
  */
 window.__ModuleLoader__.load({
-
+  id: '@jiashengfu/token-stats',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
