@@ -4,7 +4,7 @@
  * Every price below was read from the vendor's own published pricing page
  * (fetched 2026-11-02) and, where a price changed inside the user's data
  * window, cross-checked against dated snapshots of that same page.
- * Prices are USD per 1M tokens. A request is priced with the table that
+ * Prices are CNY or USD per 1M tokens. A request is priced with the table that
  * was in effect at the request's own timestamp — including DeepSeek's
  * peak / off-peak schedule, which is why this runs per usage sample.
  *
@@ -198,11 +198,13 @@ export function priceSample(modelKey, timeMs, buckets) {
 export const PRICING_INFO = {
   fetchedAt: '2026-11-02',
   fx: FX,
+  // Machine-readable rules let the English panel show the same rates.
+  rates: RULES.map(({ label, currency, periods }) => ({ label, currency, periods })),
   entries: [
     {
       models: 'deepseek-flash / deepseek-v4.1-flash / deepseek-v4-flash',
       vendor: 'DeepSeek 官方 API（人民币价）',
-      period: '2026-09-10 起生效（覆盖全部请求时段）',
+      period: '2026-09-10 04:00 UTC 起生效，更早的请求未计价',
       prices: '峰时段（每百万 token）：缓存命中 ¥0.04 · 缓存未命中输入 ¥2 · 输出 ¥8；谷时段减半：¥0.02 · ¥1 · ¥4',
       peakRule: '峰时段 = 北京时间周一至周五 9:00–12:00 与 14:00–18:00，中国法定节假日除外（2026 国庆 10/1–10/7 按谷时段）；按每条请求的实际时刻逐条判定',
       source: 'DeepSeek 官方中文定价页（2026-11-02 抓取）；英文价表 2026-09-11、2026-10-20 存档与实时页一致，证实时段内无调价',
@@ -220,7 +222,7 @@ export const PRICING_INFO = {
     {
       models: 'gemini-3.8-flash',
       vendor: 'Google Gemini API 官方付费层',
-      period: '现行价有效至 2026-12-31（覆盖全部请求时段）；2027-01-01 起 $1.50 / $7.50 已预置',
+      period: '快照中的价格有效至 2026-12-31，2027-01-01 起 $1.50 / $7.50 已预置',
       prices: '每百万 token：输入 $0.75 · 上下文缓存读取 $0.075 · 输出 $3.75（无峰谷价；缓存存储费按小时计、无数据可算，未计入）',
       peakRule: '无峰谷价',
       source: 'Google 官方 Gemini API 定价页（2026-11-02 抓取，页面明示有效期至 2026-12-31）',
@@ -255,9 +257,9 @@ export const PRICING_INFO = {
     },
   ],
   notes: [
-    '币种约定（按用户要求）：中国厂商（DeepSeek，及今后新增的国产模型规则）用厂商官方人民币价计价；其他厂商用官方美元价，并按加拿大央行 2026-11-02 官方汇率（USD/CAD 1.3978，CNY/CAD 0.2102）换算成加元展示与汇总。DeepSeek 的美元价与人民币价是两套独立官方价表（并非汇率折算），这里用人民币原表。',
+    'DeepSeek 采用人民币价，Google 采用美元价。总成本按快照中的汇率换算成加元。DeepSeek 的人民币价和美元价是两套独立价表。',
     'deepseek-account 与 deepseek-official 两个通道调用的都是 DeepSeek 官方 deepseek-flash，按同一官方价计；若账号通道实为订阅制，边际成本会低于按量价，此处按官方按量价估算。',
-    '缓存写入 token：DeepSeek/Google 均无单独缓存写价，按未命中输入价计（当前全部日志中缓存写为 0，无实际影响）。推理 token 已含在输出 token 内，按输出价计，不重复计算。',
+    '缓存写入按未命中输入价估算。推理 Token 已含在输出中，不重复计算。',
     '成本仍为估算：免费额度、阶梯优惠、账号订阅、代理加价、Gemini 缓存存储费均未建模；与厂商账单会有差异。',
   ],
 };

@@ -4,7 +4,9 @@
 
 **[npm 包](https://www.npmjs.com/package/@jiashengfu/token-stats)** · **[下载 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)** · **[返回项目介绍](README.md)**
 
-## 通过 npm 安装（推荐）
+**安装仓库版 1.9.0** 可直接[下载 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)，然后按下文第 1 至 4 步安装。源码包内已有客户端，无需执行 npm 构建。npm 渠道以注册表中实际发布的版本为准。
+
+## 通过 npm 安装已发布版
 
 已安装 Harness 的 `dsh` CLI 时，运行：
 
@@ -16,7 +18,7 @@ dsh plugin --profile web add @jiashengfu/token-stats
 
 若已安装旧的 `@local/token-stats`，请先在同一 profile 中移除旧插件，避免两个版本重复注册同一面板与接口。新包名为 `@jiashengfu/token-stats`，浏览器设置使用的存储键保持不变。
 
-如需固定此版本，可使用：
+如需使用旧版 1.8.1，可运行以下命令。
 
 ```bash
 dsh plugin --profile web add @jiashengfu/token-stats@1.8.1
@@ -88,9 +90,15 @@ git clone https://github.com/FelixJiashengFu/token-stats.git
 - **内置价格表模式：** 总成本、本月成本和预算以 **加元（CA$）** 为单位；DeepSeek 模型行显示人民币，Google 模型行换算为加元。价格与汇率来自项目内置快照，不会实时更新。
 - **自定义单价模式：** 按你输入的单价和货币符号计算。仅修改货币符号不会自动换算金额。
 
-设置保存在当前浏览器的 `localStorage` 中。更换浏览器或清理站点数据后，可能需要重新设置。
+在自定义模式下选择模型旁的“单独设置”，即可调整其四类单价。切换回“使用默认单价”会撤销该模型的覆盖。在预算框中填 0 可关闭提醒。保存后，完整面板和侧边栏会同步更新。取消或按 Esc 放弃本次修改。
+
+设置保存在当前浏览器的 `localStorage` 中。更换浏览器或清理站点数据后，可能需要重新设置。如果出现保存失败提示，请检查站点的存储权限。
 
 成本与月底预测均为估算；未计价的模型不代表免费，实际结算以服务商账单为准。详细规则见 [成本说明](README.md#成本有依据预算更直观) 和 [`stats-pricing.js`](stats-pricing.js)。
+
+## 6. 查看和导出明细
+
+在会话表里搜索标题、ID 或模型，选择筛选条件和排序方式。点击会话名称展开各模型用量。“导出 CSV”包含当前筛选结果的全部页面，保留每个会话的完整用量。时间以 UTC 写入文件。全部未计价的会话保留空白成本，部分计价的会话另列未计价 Token 数。分享前请检查会话标题和 ID。
 
 ## 常见问题
 
@@ -99,6 +107,8 @@ git clone https://github.com/FelixJiashengFu/token-stats.git
 | 安装时找不到插件文件 | 确认所选目录内直接包含 `package.json` 与 `cordis.patch.yml`，没有多套一层文件夹 |
 | 安装后没有入口 | 刷新页面，并在插件管理中确认 `@jiashengfu/token-stats` 已启用；再检查宿主是否支持本地插件 |
 | 首次打开还没有完整统计 | 查看索引进度并等待完成；大量历史日志需要更长时间 |
+| 日志读取失败 | 选择会话表中的“读取异常”，检查受影响的会话。修复读取条件后点击刷新，插件会重试 |
+| 暂停自动刷新后数据没变化 | 点击刷新，或在完整面板中重新选择刷新间隔。面板隐藏期间不会持续轮询 |
 | 某些会话用量为空 | 确认 Harness 仍保留对应日志，且服务商响应中包含用量数据；插件不能补回缺失记录 |
 | 某些模型显示「未计价」 | 当前内置表没有匹配该模型或请求时段的规则；可查看价格文件或使用自定义单价模式 |
 | Windows 看不到 GPU | GPU 监测仅支持 macOS，这是当前的平台差异 |

@@ -1,161 +1,97 @@
 <div align="center">
 
-![Token Stats — 看清每一次 AI 对话的消耗](https://raw.githubusercontent.com/FelixJiashengFu/token-stats/main/docs/banner.svg)
-
 # Token Stats
 
-**你的 AI 用量仪表盘，让每一次对话都有数可查。**
+**在 DeepSeek Harness 里，看清每一场对话用了多少 Token、花费多少、这个月还剩多少预算。**
 
-为 DeepSeek Harness 打造的会话统计插件。把真实 Token 用量、成本估算、月度预算和系统状态，放进你每天使用的侧边栏。
+[![检查](https://github.com/FelixJiashengFu/token-stats/actions/workflows/check.yml/badge.svg)](https://github.com/FelixJiashengFu/token-stats/actions/workflows/check.yml)
+![源码 1.9.0](https://img.shields.io/badge/source-1.9.0-166d65?style=flat-square)
+[![npm](https://img.shields.io/npm/v/%40jiashengfu%2Ftoken-stats?style=flat-square&color=166d65)](https://www.npmjs.com/package/@jiashengfu/token-stats)
+![平台](https://img.shields.io/badge/Windows_%7C_macOS-334155?style=flat-square)
+![语言](https://img.shields.io/badge/中文_%7C_English-334155?style=flat-square)
 
-![版本 1.8.1](https://img.shields.io/badge/version-1.8.1-10b981?style=flat-square)
-[![npm](https://img.shields.io/npm/v/%40jiashengfu%2Ftoken-stats?style=flat-square&color=10b981)](https://www.npmjs.com/package/@jiashengfu/token-stats)
-![适用于 DeepSeek Harness](https://img.shields.io/badge/for-DeepSeek_Harness-334155?style=flat-square)
-![Windows 与 macOS](https://img.shields.io/badge/platform-Windows_%7C_macOS-334155?style=flat-square)
-![中文与英文](https://img.shields.io/badge/language-中文_%7C_English-334155?style=flat-square)
+**[下载最新版源码 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip) · [安装与更新](INSTALL.md) · [性能实测](docs/performance.md) · [English](#english)**
 
-**[npm 安装](https://www.npmjs.com/package/@jiashengfu/token-stats)** · **[下载插件 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)** · **[安装指南](INSTALL.md)** · **[反馈问题](https://github.com/FelixJiashengFu/token-stats/issues)**
+![深色主题的 Token 统计面板，包含用量构成、月度预算、近 30 天趋势、模型分布与可筛选的会话表](https://raw.githubusercontent.com/FelixJiashengFu/token-stats/main/docs/dashboard.png)
+
+<sub>截图由真实插件界面配合合成会话生成。运行时只统计宿主提供的会话日志。</sub>
 
 </div>
 
----
+## 先从这三个问题开始
 
-## 不用等到看账单，才想起查用量
-
-今天消耗了多少 Token？哪个模型用得最多？哪场长对话占了大头？按现在的使用节奏，这个月会不会超预算？
-
-打开 **Token 统计**，从整体趋势一路看到具体会话。写代码时在侧边栏随手看一眼，复盘时再展开完整面板。
-
-| 你想知道 | Token Stats 帮你看清 |
+| 想查什么 | 在哪里看 |
 | --- | --- |
-| **Token 都用在哪了？** | 总量与输入、输出、缓存分项；按模型查看用量、占比和估算成本 |
-| **哪场对话最耗？** | 会话明细与用量排行，支持搜索，以及按用量、成本、最近活动、创建时间排序 |
-| **最近的使用量涨了吗？** | 7 / 30 / 90 / 180 天及全部历史趋势，支持切换 Token 与估算成本，还有今日分时图 |
-| **这个月预算还够吗？** | 本月估算成本、预算进度、超支提示，以及按当前节奏推算的月底成本 |
-| **机器现在忙不忙？** | 系统与 Harness 进程 CPU、内存、负载和运行时间；macOS 另有 GPU 监测 |
+| 今天为什么用得多？ | 在**用量趋势**里选“今日分时”，用鼠标、触屏或键盘方向键查看具体时段的 Token、请求数和费用。可切换近 7、30、90、180 天或全部历史。 |
+| 哪场对话最耗？ | 在**各会话用量与成本**里按总量、成本、最近活动或创建时间排序。搜索标题、ID 或任一使用过的模型，展开看分项。CSV 包含筛选后的所有页。 |
+| 本月预算还够吗？ | 在**价格与预算设置**里填写月预算，查看已用比例、剩余金额和月底预测。填 0 关闭提醒。部分用量未计价时，预测只包含能估算的部分。 |
 
-> 费用用于了解消耗、比较会话和规划预算，属于估算值；实际结算请以服务商账单为准。
+在右侧栏快速查看排行和预算，或从左侧打开完整统计面板。支持原生侧边栏和可选的 `dsh-better-sidebar`。CPU、进程与系统内存、运行时间随面板一起刷新。macOS 在系统提供可用指标时额外显示 GPU。
 
-## 一个插件，两种查看方式
+## 安装
 
-### 随手看：右侧边栏
+**使用本仓库的 1.9.0**，请[下载源码 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)，解压后通过 Harness 的本地插件入口选择含 `package.json` 和 `cordis.patch.yml` 的目录。插件已包含可以直接加载的客户端，无需构建或安装开发依赖。
 
-不用离开当前对话，就能查看总 Token、会话数、估算成本、预算进度、近 30 天趋势、模型分布和高消耗会话。底部按钮可直接打开完整面板。
-
-已安装 `dsh-better-sidebar` 时，插件会注册为它的页签；未安装时使用原生右侧栏。
-
-### 认真看：完整统计面板
-
-从左侧栏进入 **Token 统计**，展开会话明细、切换时间范围、比较模型，并调整预算与自定义单价。适合回看一个项目、一段密集使用期，或一次特别长的对话。
-
-## 一条命令安装
-
-已安装 Harness 的 `dsh` CLI？将插件安装到你正在使用的 profile：
+**使用 npm 已发布版**，可运行下面的命令。将 `web` 换成你实际使用的 profile，具体版本见 [npm](https://www.npmjs.com/package/@jiashengfu/token-stats)。
 
 ```bash
 dsh plugin --profile web add @jiashengfu/token-stats
 ```
 
-将 `web` 替换为你实际使用的 profile 名称。安装后重启对应 profile，并刷新界面。若已安装旧的 `@local/token-stats`，请先在同一 profile 中移除旧插件，避免两个版本重复注册同一面板与接口。
+重启对应 profile 后刷新界面。首次打开会显示索引进度。请避免在同一 profile 同时启用多个版本。详见[安装与排查指南](INSTALL.md)。
 
-## 也可以下载 ZIP，三步开始使用
+## 1.9.0 更新
 
-**前提：已安装并运行支持本地插件安装的 DeepSeek Harness。** Token Stats 是 Harness 插件，需要宿主环境运行。
+- **减轻刷新负担。** 完整面板与侧边栏共享请求。面板隐藏后暂停轮询。支持范围读取的活动会话只取新增事件，索引和统计结果按版本复用。
+- **分清重试和重复上报。** 支持压缩流中的用量记录。跨天或切换模型的替换样本会同时更新请求数、Token 和费用。
+- **按实际模型组合估算。** 每个日期、小时和预算周期都有各自的模型明细。可单独覆盖某个模型的价格，其余模型沿用默认价。
+- **更容易排查异常。** 未计价、部分计价和日志读取失败分别提示。暂时无法读取时保留上次成功的数据，后续刷新自动重试。
 
-1. **[下载 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)** 并解压。找到包含 `package.json` 和 `cordis.patch.yml` 的文件夹，通常是 `token-stats-main`。
-2. **安装本地插件。** 在 Harness 的插件管理中选择本地插件安装入口，指向该文件夹；也可以对 Harness 里的 AI 说：
+在 2,000 个合成会话的本机测试里，面板首包缩小 **27.5%**。用量不变且仅有一个 CPU 样本时，刷新响应由 1,267,875 B 降至 698 B。长会话追加后，从请求到读到新总数的中位耗时由 17.81 ms 降至 1.45 ms。无请求头的完整接口增加了分时模型明细，响应体积上升 13.6%。[查看测试条件、接口说明和复现方法](docs/performance.md)。
 
-   ```text
-   安装这个本地插件包：<解压后的文件夹完整路径>
-   ```
-
-3. **刷新页面。** Windows 按 `Ctrl+R`，macOS 按 `Cmd+R`，然后打开侧边栏里的 **Token 统计**。
-
-首次打开会索引已有的历史会话，界面会显示进度；完成后继续增量更新。耗时取决于会话数量、日志大小和机器性能。
-
-习惯用 Git？也可以先克隆，再把克隆目录作为本地插件安装：
-
-```bash
-git clone https://github.com/FelixJiashengFu/token-stats.git
-```
-
-遇到问题可查看 **[完整安装与排查指南](INSTALL.md)**。
-
-## 真实日志，清楚的统计口径
-
-**用量来自你的会话记录。** 插件通过 Harness 的会话服务读取持久化日志，汇总请求实际返回的用量，不生成演示数据，也不需要你手动填写 Token 数量。
-
-- **重复样本按替换处理：** 同一 turn / step 重复报告的用量不反复累加。
-- **分叉会话跳过继承前缀：** 避免把继承自父会话的用量再算一次。
-- **推理 Token 单列展示：** 推理 Token 已包含在输出中，不重复加进总量。
-- **按实际请求归因模型：** 使用日志中的 provider / model 路由信息，而非只看会话当前选择的模型。
+## 统计口径
 
 ```text
 总 Token = 未缓存输入 + 缓存读取 + 缓存写入 + 输出
+缓存命中率 = 缓存读取 / (未缓存输入 + 缓存读取 + 缓存写入)
 ```
 
-统计的完整程度取决于 Harness 留存的日志，以及服务商是否在响应中提供用量信息。
+- 推理 Token 包含在输出中，只单独展示。分叉会话跳过继承事件，避免重复计入父会话消耗。
+- 同一 turn / step 连续上报的用量相互替换。匹配的 `llm/retry-started` 标志一次新的尝试，前一次已报告的用量继续保留。没有上报用量的尝试无法还原。
+- 日期和预算采用宿主所在时区的自然日。最近 7 天包含今天，空白日期按零显示。选择全部历史时，跨度超过 180 天的记录按月展示。
+- 按模型筛选会话能找出包含该模型的对话。会话总量与导出仍包括该会话中所有模型，展开明细可查看单个模型的用量。
 
 ## 成本有依据，预算更直观
 
-插件提供两种计价方式：
-
-| 模式 | 适合怎么用 |
+| 模式 | 如何计算 |
 | --- | --- |
-| **内置价格表** | 依据项目内置的厂商价格规则，按每条请求的时间和模型估算；覆盖的 DeepSeek 规则区分峰谷时段，设置面板可查看价格来源 |
-| **自定义单价** | 按自己的计价假设设置单价与货币符号，用来比较消耗或规划预算 |
+| 内置价格表 | 按请求时间和实际路由估算，覆盖的 DeepSeek 规则区分峰谷。DeepSeek 模型行用人民币，Google 模型行由美元换算成加元，汇总和预算使用加元（CA$）。 |
+| 自定义单价 | 按每百万 Token 设置未缓存输入、缓存读写和输出单价。货币符号只改变显示。按每个模型的实际用量计算后汇总。 |
 
-**当前版本的币种：** 内置价格表模式下，汇总成本与月度预算统一按 **加元（CA$）** 展示；DeepSeek 模型行保留人民币（¥），以美元计价的 Google 模型行换算为加元。自定义模式使用你设置的单价和货币符号，修改符号本身不会自动换汇。
+内置[价格与汇率快照](stats-pricing.js)标注日期为 **2026-11-02**，不联网更新。无匹配模型或时段的用量标为未计价。代理底层价不含代理加价。订阅权益、免费额度、阶梯优惠和部分存储费用均可能造成差异。月底预测按本月累计估算值除以当前日序，再乘以本月天数。实际费用以服务商账单为准。
 
-**价格与汇率是内置快照，不会实时联网更新。** 当前文件标注的快照日期为 `2026-11-02`，具体覆盖模型、有效时段和来源见 [`stats-pricing.js`](stats-pricing.js)。无匹配价格规则的用量会标记为 **未计价**，不代表免费，也不会凭空补上一个价格。
+## 数据与访问范围
 
-免费额度、订阅权益、阶梯优惠、代理加价及部分缓存存储费用未纳入完整建模；代理模型的底层价格估算也不等于代理实际收费。月底预测按本月已发生的估算成本线性推算，供规划参考。
+- 插件在本地读取日志并汇总。无需额外的 API Key，不主动上传会话数据。预算和自定义价格保存在当前浏览器的 `localStorage` 中。
+- 同源接口 `GET /token-stats/v1/stats` 复用宿主访问控制。完整响应含会话 ID、标题、工作目录和系统信息，不返回聊天正文。远程部署请限制访问。CSV 含 ID 和标题，分享前请脱敏。
+- 桌面端若以 `file://` 加载页面，可能无法访问同源接口。此时请使用 Harness Web 界面。
 
-## 数据留在你的使用环境里
+## 开发与验证
 
-- 插件在 Harness Host 侧读取会话日志并计算统计，**不主动向外部统计服务上传会话数据**，也无需为插件额外配置 API Key。
-- 统计接口返回用量、会话标题等聚合信息，不返回聊天正文。
-- 预算、自定义单价等设置保存在当前浏览器的 `localStorage` 中。
-- 移除插件不会删除你的会话记录。
+使用 Node.js 24。核心测试和基准只使用 Node 内置模块。浏览器测试另需开发依赖，使用合成日志、React 与隔离的 Harness 接口。
 
-统计接口复用 Harness 的 Web 服务。它不提供额外的访问认证；同机进程可能读取聚合统计，远程部署时应使用宿主的访问控制。插件未设置跨域读取许可，这不能替代访问认证。
+```bash
+npm test
+npm run bench
+npm ci --ignore-scripts
+npx playwright install --only-shell chromium
+npm run test:browser
+```
 
-## 安装前，你可能还想知道
+## English
 
-**Windows 和 macOS 都能用吗？**
+Token Stats adds a bilingual usage dashboard and a compact sidebar to DeepSeek Harness. Search and export sessions, compare token usage and estimated costs by model, set a monthly budget, and monitor system resources. The plugin reads local usage events and keeps pricing preferences in your browser.
 
-两者均支持 Token、会话、成本、预算与 CPU / 内存统计。GPU 监测依赖 macOS 的系统接口，Windows 会自动隐藏该区域；macOS 上也需要系统返回可用的 GPU 指标。
+For the **1.9.0 source version**, [download the ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip), extract it, and install the folder containing `package.json` and `cordis.patch.yml` as a local Harness plugin. For the [published npm version](https://www.npmjs.com/package/@jiashengfu/token-stats), run `dsh plugin --profile web add @jiashengfu/token-stats` with your profile name. Restart that profile and refresh the page. Enable only one copy at a time.
 
-**需要先装其他侧边栏插件吗？**
-
-不需要。`dsh-better-sidebar` 是可选集成，未安装时会回退到原生右侧栏。
-
-**能看到安装前的历史记录吗？**
-
-能索引 Harness 中仍然保留且可读取的历史会话。已删除、不可读或未记录用量的内容无法补回。
-
-**支持中文吗？**
-
-支持中文和英文界面。
-
-**桌面端能用吗？**
-
-插件通过同源 Web 接口读取统计。若桌面端以 Electron `file://` 加载页面，相对路径请求可能失败；此时请使用 Harness 的 Web 界面。
-
-## 反馈与参与
-
-如果它帮你看清了 AI 用量，欢迎点一个 **Star**，让更多 Harness 用户发现它。
-
-遇到问题或有功能建议，欢迎 [提交 Issue](https://github.com/FelixJiashengFu/token-stats/issues)。反馈时附上操作系统、Harness 版本、插件版本和复现步骤即可；日志、截图中的会话标题与个人信息请先脱敏。
-
----
-
-<div align="center">
-
-**下一次打开 Harness，也看看你的 Token 去了哪里。**
-
-**[从 npm 安装](https://www.npmjs.com/package/@jiashengfu/token-stats)** · **[下载 Token Stats](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)** · **[查看安装指南](INSTALL.md)**
-
-<sub>Token Stats · @jiashengfu/token-stats · v1.8.1</sub>
-
-</div>
+Built-in rates use a dated snapshot. Unpriced usage is excluded from budget estimates. CSV exports include session IDs and titles. Please remove personal data before [reporting an issue](https://github.com/FelixJiashengFu/token-stats/issues).

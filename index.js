@@ -1,9 +1,9 @@
 /**
  * Host half of @jiashengfu/token-stats.
  *
- * Aggregates REAL token usage from the durable session logs (through the
- * `sessionQuery` service — the same logs the official `tokenUsage`
- * projection folds), samples host-process and system CPU, and serves one
+ * Aggregates token usage from sessionQuery snapshots and live readEvents
+ * ranges (the same logs the host tokenUsage projection folds), samples
+ * host-process and system CPU, and serves one
  * JSON document at `GET /token-stats/v1/stats` for the client half.
  *
  * No mock data: every number is folded from `assistant/message` /
@@ -16,10 +16,12 @@
  * offer a custom-price recalculation for comparison.
  */
 import * as os from 'node:os';
+import { randomUUID } from 'node:crypto';
 import process from 'node:process';
 import { execFile } from 'node:child_process';
 import {
   buildAggregate,
+  dayKey,
   createSessionState,
   foldEvent,
 } from './stats-core.js';
@@ -34,11 +36,12 @@ const CPU_HISTORY = 180; // 6 minutes at 2s
 function osCpuTimes() {
   let idle = 0;
   let total = 0;
-  for (const cpu of os.cpus()) {
+  const cpus = os.cpus();
+  for (const cpu of cpus) {
     idle += cpu.times.idle;
     total += cpu.times.user + cpu.times.nice + cpu.times.sys + cpu.times.idle + cpu.times.irq;
   }
-  return { idle, total };
+  return { idle, total, cores: Math.max(1, cpus.length) };
 }
 
 class CpuSampler {
@@ -61,11 +64,13 @@ class CpuSampler {
 
     const proc = process.cpuUsage(this.prevProc);
     const procMs = (proc.user + proc.system) / 1000;
-    const cores = Math.max(1, os.cpus().length);
+    const { cores } = osNow;
     // Percent of total machine capacity (100% = every core busy).
     const procPct = (procMs / elapsed) * 100 / cores;
 
     const mem = process.memoryUsage();
+    const total = os.totalmem();
+    const free = os.freemem();
     this.now = {
       at,
       sysPct: round2(sysPct),
@@ -73,7 +78,7 @@ class CpuSampler {
       procPctOfCore: round2((procMs / elapsed) * 100),
       cores,
       loadavg: os.loadavg().map(round2),
-      memSys: { total: os.totalmem(), free: os.freemem(), used: os.totalmem() - os.freemem() },
+      memSys: { total, free, used: total - free },
       memProc: { rss: mem.rss, heapUsed: mem.heapUsed, heapTotal: mem.heapTotal },
       procUptimeSec: Math.floor(process.uptime()),
       sysUptimeSec: Math.floor(os.uptime()),
@@ -114,7 +119,7 @@ class GpuSampler {
     // simply stays hidden (now === null), everything else is portable.
     if (process.platform !== 'darwin' || this.busy) return;
     this.busy = true;
-    execFile('ioreg', ['-r', '-c', 'IOAccelerator', '-l', '-w0'], { maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+    execFile('ioreg', ['-r', '-c', 'IOAccelerator', '-l', '-w0'], { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
       this.busy = false;
       if (err || typeof stdout !== 'string') return;
       try {
@@ -143,7 +148,7 @@ class GpuSampler {
     });
     if (this.info === null) {
       this.info = {}; // mark requested; filled asynchronously below
-      execFile('system_profiler', ['SPDisplaysDataType'], { maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      execFile('system_profiler', ['SPDisplaysDataType'], { timeout: 5000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
         if (err || typeof stdout !== 'string') return;
         const name = /Chipset Model:\s*(.+)/.exec(stdout)?.[1]?.trim() ?? null;
         const coresRaw = /Total Number of Cores:\s*([0-9]+)/.exec(stdout)?.[1];
@@ -154,104 +159,137 @@ class GpuSampler {
   }
 }
 
+// Opt-in dashboard representation. A single model has exactly the
+// session's buckets, so no second copy or local working path is needed.
+function dashboardRow(s) {
+  return {
+    id: s.id, title: s.title, mainModel: s.mainModel, seeded: s.seeded, live: s.live,
+    createdAt: s.createdAt, updatedAt: s.updatedAt, error: s.error,
+    turns: s.turns, userMessages: s.userMessages, requests: s.requests,
+    buckets: s.buckets, total: s.total, unpriced: s.unpriced,
+    cny: s.cny, usd: s.usd, cnyProxy: s.cnyProxy, usdProxy: s.usdProxy,
+    models: s.models.length === 1 ? undefined : s.models,
+  };
+}
+
+// A session is append-only for the lifetime of the live object. Do not
+// retain the Session itself: it also owns the user's full conversation log.
 class SessionAggregator {
   constructor(ctx) {
     this.ctx = ctx;
-    this.cache = new Map(); // sessionId -> state (stats-core session state)
+    this.cache = new Map();
+    this.dirty = new Set();
+    this.snapshot = null;
     this.totalListed = 0;
     this.indexingDone = false;
-    this.indexingStartedAt = 0;
+    this.indexingStartedAt = Date.now();
     this.lastRefreshAt = 0;
     this.lastError = null;
     this.refreshing = null;
+    this.abort = new AbortController();
   }
 
-  liveSeqOf(id) {
-    try {
-      const session = this.ctx.sessions.get(id);
-      if (session === undefined || session === null) return -1;
-      const seq = session.seq;
-      return typeof seq === 'number' ? seq : -1;
-    } catch {
-      return -1;
-    }
-  }
-
-  /** Kick (or join) a refresh pass; never throws. */
   refresh() {
-    if (this.refreshing !== null) return this.refreshing;
-    this.refreshing = this.runRefresh()
-      .catch((error) => {
-        this.lastError = error instanceof Error ? error.message : String(error);
-      })
-      .finally(() => {
-        this.refreshing = null;
-        this.lastRefreshAt = Date.now();
-      });
+    if (!this.refreshing) {
+      this.refreshing = this.runRefresh()
+        .then(() => { this.lastError = null; })
+        .catch(() => { this.lastError = 'Session listing failed'; })
+        .finally(() => {
+          this.refreshing = null;
+          this.lastRefreshAt = Date.now();
+        });
+    }
     return this.refreshing;
   }
 
   async runRefresh() {
-    if (this.indexingStartedAt === 0) this.indexingStartedAt = Date.now();
-    const records = await this.ctx.sessionQuery.listSessions();
-    this.totalListed = records.length;
+    const { signal } = this.abort;
+    const records = await this.ctx.sessionQuery.listSessions(signal);
     const seen = new Set();
+    this.totalListed = records.length;
     for (const record of records) {
-      const header = record.header;
-      if (header === undefined || typeof header.id !== 'string') continue;
-      seen.add(header.id);
-      const liveSeq = this.liveSeqOf(header.id);
-      let state = this.cache.get(header.id);
-      if (state !== undefined) {
-        state.live = liveSeq >= 0 || record.live === true;
-        // Cold sessions are immutable; a live session whose log length is
-        // unchanged needs no rescan.
-        if (state.complete && (liveSeq < 0 || state.liveSeq === liveSeq)) continue;
-      }
-      await this.scanSession(header, record, liveSeq);
-      // Yield so a long first index never stalls the host event loop.
-      await new Promise((resolve) => setImmediate(resolve));
+      if (signal.aborted) return;
+      const id = record?.header?.id;
+      if (typeof id !== 'string' || !id || seen.has(id)) continue;
+      seen.add(id);
+      const prev = this.cache.get(id);
+      let session;
+      try { session = this.ctx.sessions.get(id); } catch { /* fall back to query */ }
+      const live = !!session || record.live === true;
+      const seq = Number.isSafeInteger(session?.seq) ? session.seq : -1;
+      const canReadRange = seq >= 0 && typeof session.readEvents === 'function'
+        && Number.isSafeInteger(session.inheritedEventCount);
+      const sameSource = prev?.complete && prev.live === live
+        && prev.createdAt === (record.header.createdAt ?? 0)
+        && prev.persisted === (record.persisted !== false)
+        && prev.formatStatus === record.formatStatus
+        && (canReadRange
+          ? prev.source?.deref() === session && prev.inherited === session.inheritedEventCount
+          : !prev.source);
+      if (sameSource && (!live || (seq >= 0 && seq === prev.liveSeq))) continue;
+
+      const alreadyFailed = prev?.error && prev.live === live;
+      const state = await this.scan(record.header, canReadRange ? session : null, seq, sameSource ? prev : null)
+        .catch(() => {
+          // Preserve the last good counters on transient failures. An
+          // incomplete entry always replays from scratch on the next pass.
+          const failed = prev ?? createSessionState(record.header, priceSample);
+          failed.error = 'Session read failed';
+          failed.complete = false;
+          return failed;
+        });
+      state.live = live;
+      state.liveSeq = seq;
+      state.persisted = record.persisted !== false;
+      state.formatStatus = record.formatStatus;
+      this.cache.set(id, state);
+      if (!alreadyFailed || !state.error) this.dirty.add(id);
+      await new Promise(resolve => setImmediate(resolve));
     }
-    // Forget sessions that disappeared from the corpus.
-    for (const id of [...this.cache.keys()]) {
-      if (!seen.has(id)) this.cache.delete(id);
+    this.totalListed = seen.size;
+    for (const id of this.cache.keys()) {
+      if (!seen.has(id)) {
+        this.cache.delete(id);
+        this.dirty.add(id);
+      }
     }
     this.indexingDone = true;
   }
 
-  async scanSession(header, record, liveSeq) {
-    const id = header.id;
-    let state = this.cache.get(id);
-    if (state === undefined) {
-      state = createSessionState(header, priceSample);
-      this.cache.set(id, state);
-    }
-    state.live = liveSeq >= 0 || record.live === true;
-    state.persisted = record.persisted !== false;
-    try {
-      const snapshot = await this.ctx.sessionQuery.readSession(id);
-      const inherited = typeof snapshot.inheritedEventCount === 'number' ? snapshot.inheritedEventCount : 0;
-      const events = Array.isArray(snapshot.events) ? snapshot.events : [];
-      // Incremental fold: only events past the previous watermark are new.
-      // Inherited (fork-seed) events are skipped so a fork does not double
-      // count its parent's usage — same boundary the tokenUsage projection
-      // starts from.
-      for (let i = state.foldedCount; i < events.length; i++) {
-        const event = events[i];
-        if (event !== null && typeof event === 'object' && typeof event.seq === 'number' && event.seq < inherited) continue;
-        foldEvent(state, event);
+  async scan(header, session, seq, prev) {
+    if (session) {
+      const inherited = session.inheritedEventCount;
+      // Capture the upper bound before awaiting. Events appended during the
+      // read belong to the next pass. Restores and shorter logs start fresh.
+      const append = prev && seq >= prev.foldedCount;
+      const from = append ? prev.foldedCount : inherited;
+      const events = await session.readEvents(from, seq);
+      if (!Array.isArray(events) || from < 0 || events.length !== seq - from) {
+        throw new Error('Incomplete session range');
       }
-      state.foldedCount = events.length;
-      state.liveSeq = liveSeq;
+      const state = append ? prev : createSessionState(header, priceSample);
+      for (const event of events) foldEvent(state, event);
+      state.source = new WeakRef(session);
+      state.inherited = inherited;
+      state.foldedCount = seq;
       state.complete = true;
-      state.error = null;
-    } catch (error) {
-      state.error = error instanceof Error ? error.message : String(error);
+      return state;
     }
+
+    // Older hosts only expose full snapshots. Rebuilding here also handles
+    // a live-to-persisted handoff including its last, previously unseen tail.
+    const { events, inheritedEventCount = 0 } = await this.ctx.sessionQuery.readSession(header.id);
+    if (!Array.isArray(events) || !Number.isSafeInteger(inheritedEventCount)
+        || inheritedEventCount < 0 || inheritedEventCount > events.length) throw new Error('Invalid snapshot');
+    const state = createSessionState(header, priceSample);
+    for (let i = inheritedEventCount; i < events.length; i++) foldEvent(state, events[i]);
+    state.foldedCount = events.length;
+    state.complete = true;
+    return state;
   }
 
-  payload() {
-    const aggregate = buildAggregate(this.cache.values(), Date.now());
+  build(now) {
+    const aggregate = buildAggregate(this.cache.values(), now);
     for (const row of aggregate.models) {
       row.basis = basisFor(row.model);
       row.currency = currencyFor(row.model);
@@ -260,8 +298,22 @@ class SessionAggregator {
     const unpricedTokens = aggregate.totals.unpriced;
     const cnyTotal = aggregate.totals.cny + aggregate.totals.cnyProxy;
     const usdTotal = aggregate.totals.usd + aggregate.totals.usdProxy;
-    return {
-      ...aggregate,
+    const { sessions, generatedAt, ...summary } = aggregate;
+    const previous = this.snapshot?.revision;
+    const changed = previous && this.dirty.size < Math.max(1, sessions.length / 2)
+      ? {
+          base: previous,
+          upsert: sessions.filter(s => this.dirty.has(s.id)),
+          remove: [...this.dirty].filter(id => !this.cache.has(id)),
+        }
+      : null;
+    this.snapshot = {
+      day: dayKey(generatedAt),
+      revision: randomUUID(),
+      sessions,
+      changed,
+      failed: sessions.filter(s => s.error).length,
+      summary,
       pricing: {
         ...PRICING_INFO,
         fx: FX,
@@ -274,12 +326,32 @@ class SessionAggregator {
           usdTotal,
           cadTotal: cnyTotal * FX.cnyCad + usdTotal * FX.usdCad,
           unpricedModels: aggregate.models
-            .filter((m) => m.basis === null && m.total > 0)
-            .map((m) => ({ model: m.model, tokens: m.total, requests: m.requests })),
+            .filter((m) => m.unpriced > 0)
+            .map((m) => ({ model: m.model, tokens: m.unpriced, requests: m.unpricedRequests })),
         },
       },
+    };
+    this.dirty.clear();
+  }
+
+  // The old v1 response is still the default. An opt-in client may reuse
+  // one exact revision or patch its sessions from the previous one. A
+  // restart, missed revision, or large edit falls back to a full snapshot.
+  response(headers, cpu, gpu) {
+    const revision = headers?.['x-token-stats-revision'];
+    const dashboard = headers?.['x-token-stats-view'] === 'dashboard';
+    const now = Date.now();
+    if (!this.snapshot || this.dirty.size || this.snapshot.day !== dayKey(now)) this.build(now);
+    const snap = this.snapshot;
+    const meta = {
+      generatedAt: now,
+      revision: snap.revision,
+      cpu: { now: cpu.now, series: cpu.samples },
+      gpu: { now: gpu.now, series: gpu.samples },
       indexing: {
         done: this.indexingDone,
+        refreshing: !!this.refreshing,
+        failed: snap.failed,
         scanned: this.cache.size,
         total: this.totalListed,
         startedAt: this.indexingStartedAt,
@@ -287,6 +359,21 @@ class SessionAggregator {
         error: this.lastError,
       },
     };
+    if (revision === snap.revision) return JSON.stringify({ ...meta, unchanged: true });
+    if (snap.changed && revision === snap.changed.base) {
+      const changes = dashboard
+        ? { ...snap.changed, upsert: snap.changed.upsert.map(dashboardRow) } : snap.changed;
+      return JSON.stringify({ ...meta, ...snap.summary, pricing: snap.pricing, changes });
+    }
+    // Serialize large, unchanged lists only once. Both fragments are JSON
+    // objects produced by JSON.stringify, with disjoint top-level keys.
+    const key = dashboard ? 'dashboardPrefix' : 'prefix';
+    snap[key] ??= JSON.stringify({
+      ...snap.summary,
+      pricing: snap.pricing,
+      sessions: dashboard ? snap.sessions.map(dashboardRow) : snap.sessions,
+    }).slice(0, -1);
+    return snap[key] + ',' + JSON.stringify(meta).slice(1);
   }
 }
 
@@ -300,7 +387,7 @@ export function apply(ctx) {
 
   ctx.effect(() => {
     const timer = setInterval(() => { cpu.sample(); gpu.sample(); }, CPU_SAMPLE_MS);
-    return () => clearInterval(timer);
+    return () => { clearInterval(timer); aggregator.abort.abort(); };
   });
 
   ctx.effect(() => ctx.webServer.register({
@@ -309,24 +396,31 @@ export function apply(ctx) {
     handler: async (req, res) => {
       try {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
-          res.writeHead(405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+          res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
           res.end(JSON.stringify({ error: 'method not allowed' }));
           return;
         }
-        // Return what we have; refresh continues in the background and the
-        // client polls, so a cold first index shows progress, not a hang.
-        aggregator.refresh();
-        const body = JSON.stringify({
-          ...aggregator.payload(),
-          cpu: { now: cpu.now, series: cpu.samples },
-          gpu: { now: gpu.now, series: gpu.samples },
-        });
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-        res.end(req.method === 'HEAD' ? undefined : body);
+        const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+        if (req.method === 'HEAD') {
+          res.writeHead(200, headers);
+          res.end();
+          return;
+        }
+        // Never block panel open on a cold index. On a warm refresh, give a
+        // short append time to settle so a manual refresh sees it immediately.
+        const pass = aggregator.refresh();
+        if (aggregator.indexingDone) {
+          let timer;
+          await Promise.race([pass, new Promise(resolve => { timer = setTimeout(resolve, 150); })]);
+          clearTimeout(timer);
+        }
+        const body = aggregator.response(req.headers, cpu, gpu);
+        res.writeHead(200, headers);
+        res.end(body);
       } catch (error) {
         try {
           res.writeHead(500, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-          res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+          res.end(JSON.stringify({ error: 'Statistics unavailable' }));
         } catch { /* socket already gone */ }
       }
     },

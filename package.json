@@ -1,8 +1,13 @@
 {
   "name": "@jiashengfu/token-stats",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "type": "module",
-  "description": "A DeepSeek Harness dashboard for real session token usage, per-session costs, monthly budgets, and CPU/memory monitoring.",
+  "description": "A bilingual DeepSeek Harness dashboard for token usage, model costs, monthly budgets, CSV exports and system monitoring.",
+  "scripts": {
+    "test": "node --check client.js && node --test test/core.test.js test/host.test.js",
+    "test:browser": "node test/browser.mjs",
+    "bench": "node bench/refresh.mjs && node bench/append.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -19,7 +24,8 @@
     "icon.svg",
     "INSTALL.md",
     "CHANGELOG.md",
-    "docs/banner.svg"
+    "docs/banner.svg",
+    "docs/performance.md"
   ],
   "dsh": {
     "bundle": {
@@ -54,5 +60,11 @@
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
     "access": "public"
+  },
+  "devDependencies": {
+    "axe-core": "4.10.3",
+    "playwright": "1.65.2",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
   }
 }
