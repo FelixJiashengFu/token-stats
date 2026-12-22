@@ -164,15 +164,15 @@ try {
   // Keyboard shortcut F flips smoothly
   await page.locator('.ts-flip-front .ts-flip-btn').focus();
   await page.keyboard.press('f');
-  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 1);
+  await page.locator('.ts-flip-card.ts-flipped').waitFor();
   await page.keyboard.press('f');
-  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 0);
+  await page.locator('.ts-flip-card.ts-flipped').waitFor({ state: 'detached' });
   // Host switching mainView session updates hero card and resets flip state
   await click('总 Token');
-  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 1);
+  await page.locator('.ts-flip-card.ts-flipped').waitFor();
   await page.evaluate(() => window.setMainSession('session-002'));
-  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 0);
-  assert.match(await page.locator('.ts-session-title').innerText(), /2/);
+  await page.locator('.ts-flip-card.ts-flipped').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => /2/.test(document.querySelector('.ts-session-title')?.innerText || ''));
   await page.evaluate(() => window.setMainSession(null));
   await page.waitForFunction(expected => document.querySelector('.ts-large')?.innerText === expected, sessionTotal);
 
