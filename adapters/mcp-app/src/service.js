@@ -44,6 +44,8 @@ function dashboardRow(s) {
     turns: s.turns,
     userMessages: s.userMessages,
     requests: s.requests,
+    lastInput: s.lastInput ?? 0,
+    peakInput: s.peakInput ?? 0,
     buckets: s.buckets,
     total: s.total,
     unpriced: s.unpriced,
@@ -51,6 +53,8 @@ function dashboardRow(s) {
     usd: s.usd,
     cnyProxy: s.cnyProxy,
     usdProxy: s.usdProxy,
+    cnySaved: s.cnySaved ?? 0,
+    usdSaved: s.usdSaved ?? 0,
     models: s.models.length === 1 ? undefined : s.models,
   };
 }
@@ -88,6 +92,13 @@ function customCost(settings, row) {
   ) / 1e6;
 }
 
+function customSaved(settings, row) {
+  const prices = settings.prices || {};
+  const rates = Object.hasOwn(prices, row.model) ? prices[row.model] : prices['*'];
+  if (!rates) return 0;
+  return ((row.cacheRead || 0) * Math.max(0, rates.input - rates.cacheRead)) / 1e6;
+}
+
 function sessionCost(settings, pricing, row) {
   if (settings.mode === 'custom') {
     const models = row.models?.length ? row.models : [{ model: row.mainModel, ...row.buckets }];
@@ -95,6 +106,15 @@ function sessionCost(settings, pricing, row) {
   }
   const fx = pricing?.fx || FX;
   return (row.cny + row.cnyProxy) * fx.cnyCad + (row.usd + row.usdProxy) * fx.usdCad;
+}
+
+function sessionSaved(settings, pricing, row) {
+  if (settings.mode === 'custom') {
+    const models = row.models?.length ? row.models : [{ model: row.mainModel || row.model || '*', ...(row.buckets ?? row) }];
+    return models.reduce((sum, m) => sum + customSaved(settings, m), 0);
+  }
+  const fx = pricing?.fx || FX;
+  return (row.cnySaved || 0) * fx.cnyCad + (row.usdSaved || 0) * fx.usdCad;
 }
 
 export function createTokenStatsService({
@@ -254,6 +274,7 @@ export function createTokenStatsService({
           cnyTotal,
           usdTotal,
           cadTotal: cnyTotal * FX.cnyCad + usdTotal * FX.usdCad,
+          cadSaved: (aggregate.totals.cnySaved ?? 0) * FX.cnyCad + (aggregate.totals.usdSaved ?? 0) * FX.usdCad,
           unpricedModels: aggregate.models
             .filter((m) => m.unpriced > 0)
             .map((m) => ({ model: m.model, tokens: m.unpriced, requests: m.unpricedRequests })),
@@ -332,7 +353,7 @@ export function createTokenStatsService({
     };
   }
 
-  async function getSummary({ source, days = 30, limit = 10 } = {}) {
+  async function getSummary({ source, sessionId, days = 30, limit = 10 } = {}) {
     const settings = await ensureSettings();
     const activeSource = resolveSource(source);
     await refreshSource('all', { force: false });
@@ -343,6 +364,10 @@ export function createTokenStatsService({
     const currency = settings.mode === 'custom' ? settings.currency : 'CA$';
 
     const totalCost = sessionCost(settings, snap.pricing, {
+      ...totals,
+      models,
+    });
+    const totalSaved = sessionSaved(settings, snap.pricing, {
       ...totals,
       models,
     });
@@ -365,6 +390,9 @@ export function createTokenStatsService({
       cost: settings.mode === 'custom'
         ? customCost(settings, m)
         : ((m.cny + m.cnyProxy) * FX.cnyCad + (m.usd + m.usdProxy) * FX.usdCad),
+      saved: settings.mode === 'custom'
+        ? customSaved(settings, m)
+        : ((m.cnySaved || 0) * FX.cnyCad + (m.usdSaved || 0) * FX.usdCad),
       unpriced: settings.mode === 'official' ? m.unpriced : 0,
     }));
 
@@ -375,17 +403,54 @@ export function createTokenStatsService({
       mainModel: s.mainModel,
       total: s.total,
       requests: s.requests,
+      lastInput: s.lastInput ?? 0,
+      peakInput: s.peakInput ?? 0,
       updatedAt: s.updatedAt,
       cost: sessionCost(settings, snap.pricing, s),
+      saved: sessionSaved(settings, snap.pricing, s),
     }));
+
+    const matchedSession = sessionId
+      ? snap.fullSessions.find((s) => s.id === sessionId || s.id.endsWith(`:${sessionId}`)) || null
+      : null;
+    const focusedSession = matchedSession ? {
+      id: matchedSession.id,
+      source: matchedSession.source,
+      title: matchedSession.title || matchedSession.id,
+      live: matchedSession.live,
+      mainModel: matchedSession.mainModel,
+      total: matchedSession.total,
+      requests: matchedSession.requests,
+      turns: matchedSession.turns,
+      userMessages: matchedSession.userMessages,
+      lastInput: matchedSession.lastInput ?? 0,
+      peakInput: matchedSession.peakInput ?? 0,
+      buckets: matchedSession.buckets,
+      cacheRate: (() => {
+        const b = matchedSession.buckets;
+        const d = b.cacheRead + b.input + b.cacheWrite;
+        return d > 0 ? b.cacheRead / d : 0;
+      })(),
+      cost: sessionCost(settings, snap.pricing, matchedSession),
+      saved: sessionSaved(settings, snap.pricing, matchedSession),
+      updatedAt: matchedSession.updatedAt,
+    } : null;
 
     const lines = [
       `## Token Stats (${SOURCE_LABELS[activeSource] || activeSource})`,
-      `- **总 Token**: ${totals.total.toLocaleString('en-US')}（输入 ${fmtCompact(totals.input)} · 缓存读取 ${fmtCompact(totals.cacheRead)} · 缓存写入 ${fmtCompact(totals.cacheWrite)} · 输出 ${fmtCompact(totals.output)}，缓存命中率 ${cacheRate}）`,
+    ];
+    if (focusedSession) {
+      const fRate = `${(focusedSession.cacheRate * 100).toFixed(1)}%`;
+      lines.push(
+        `- **当前聚焦会话**: ${focusedSession.title} (\`${focusedSession.mainModel}\`) — ${focusedSession.total.toLocaleString('en-US')} tokens（输入 ${fmtCompact(focusedSession.buckets.input)} · 缓存读取 ${fmtCompact(focusedSession.buckets.cacheRead)} · 输出 ${fmtCompact(focusedSession.buckets.output)}，缓存命中率 ${fRate}${focusedSession.peakInput > 0 ? `，峰值上下文 ${fmtCompact(focusedSession.peakInput)}` : ''}，估算成本 ${fmtMoneyVal(focusedSession.cost, currency)}${focusedSession.saved > 0 ? `，缓存已省 ${fmtMoneyVal(focusedSession.saved, currency)}` : ''}）`,
+      );
+    }
+    lines.push(
+      `- **总 Token**: ${totals.total.toLocaleString('en-US')}（输入 ${fmtCompact(totals.input)} · 缓存读取 ${fmtCompact(totals.cacheRead)} · 缓存写入 ${fmtCompact(totals.cacheWrite)} · 输出 ${fmtCompact(totals.output)}，缓存命中率 ${cacheRate}${totalSaved > 0 ? `，缓存累计省 ${fmtMoneyVal(totalSaved, currency)}` : ''}）`,
       `- **会话 / 请求**: ${counts.sessions} 个会话（今日活跃 ${counts.activeToday}，有消耗 ${counts.withUsage}） / ${totals.requests} 次请求`,
       `- **今日 / 本月 / 近 ${days} 天**: ${fmtCompact(windows.today.total)} (${fmtMoneyVal(todayCost, currency)}) / ${fmtCompact(windows.monthToDate.total)} (${fmtMoneyVal(mtdCost, currency)}) / ${fmtCompact(windowTokens)} (${windowRequests} 次请求)`,
       `- **累计估算成本**: ${fmtMoneyVal(totalCost, currency)}${settings.mode === 'official' ? `（已计价 ${(snap.pricing.coverage.pricedShare * 100).toFixed(1)}%，未计价 ${fmtCompact(snap.pricing.coverage.unpricedTokens)}）` : '（自定义单价）'}`,
-    ];
+    );
 
     const indexing = indexingInfo(activeSource);
     if (indexing.error || indexing.failed) {
@@ -431,8 +496,10 @@ export function createTokenStatsService({
           mode: settings.mode,
           currency,
           budget: settings.budget,
+          cacheSaved: totalSaved,
           coverage: snap.pricing.coverage,
         },
+        focusedSession,
         topModels,
         topSessions,
       },

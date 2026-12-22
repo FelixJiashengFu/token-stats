@@ -107,3 +107,38 @@ test('pricing snapshot boundaries keep unpriced usage and proxy costs separate',
   assert.equal(priceSample('proxy/deepseek-flash', at('2026-11-02T01:00'), b).cnyProxy, 2);
   assert.equal(priceSample('google/gemini-3.8-flash', at('2027-01-01T00:00'), b).usd, 1.5);
 });
+
+test('cache savings reflect exact peak/off-peak and flat input-minus-cache differentials', () => {
+  const b = { input: 0, output: 0, cacheRead: 1000000, cacheWrite: 0 };
+  const at = s => Date.parse(s + 'Z');
+  // DeepSeek flash peak: input 2 - cacheHit 0.04 = 1.96 CNY/M; off-peak: 1 - 0.02 = 0.98 CNY/M
+  const peak = priceSample('deepseek/deepseek-flash', at('2026-11-02T01:00'), b);
+  assert.ok(Math.abs(peak.cnySaved - 1.96) < 1e-9);
+  assert.equal(peak.usdSaved, 0);
+  const offPeak = priceSample('deepseek/deepseek-flash', at('2026-11-02T04:00'), b);
+  assert.ok(Math.abs(offPeak.cnySaved - 0.98) < 1e-9);
+  // Gemini 3.8 flash: input 0.75 - cacheRead 0.075 = 0.675 USD/M
+  const gem = priceSample('google/gemini-3.8-flash', at('2026-11-02T04:00'), b);
+  assert.ok(Math.abs(gem.usdSaved - 0.675) < 1e-9);
+  assert.equal(gem.cnySaved, 0);
+  // Unpriced model saves 0
+  assert.equal(priceSample('meta/muse-ember', at('2026-11-02T04:00'), b).usdSaved, 0);
+});
+
+test('per-session lastInput and peakInput survive replacements and retries accurately', () => {
+  const retry = turn => ({ type: 'llm/retry-started', data: { turn, step: 0 } });
+  // Turn 1: input 300 + cacheRead 20 + cacheWrite 3 = 323, replaced by input 50 -> context 73
+  // Turn 2: input 500 -> context 523, retried then succeeded with input 100 -> context 123 (peak stays 523)
+  const a = aggregate([
+    msg(1, 300),
+    msg(1, 50),
+    msg(2, 500),
+    retry(2),
+    msg(2, 100),
+  ]);
+  assert.equal(a.sessions[0].lastInput, 123);
+  assert.equal(a.sessions[0].peakInput, 523);
+  assert.ok(a.sessions[0].cnySaved > 0);
+  assert.equal(a.totals.cnySaved, a.sessions[0].cnySaved);
+});
+

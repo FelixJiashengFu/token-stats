@@ -50,12 +50,14 @@ function bucketCell(map, key) {
   return cell;
 }
 
-/** Accumulate a priced sample ({cny, usd, cnyProxy, usdProxy, unpriced}). */
+/** Accumulate a priced sample ({cny, usd, cnyProxy, usdProxy, cnySaved, usdSaved, unpriced}). */
 function addPriced(target, priced, sign) {
   target.cny += sign * priced.cny;
   target.usd += sign * priced.usd;
   target.cnyProxy += sign * priced.cnyProxy;
   target.usdProxy += sign * priced.usdProxy;
+  target.cnySaved += sign * (priced.cnySaved ?? 0);
+  target.usdSaved += sign * (priced.usdSaved ?? 0);
   target.unpriced += sign * priced.unpriced;
 }
 
@@ -100,6 +102,8 @@ export function createSessionState(header, pricer) {
     usd: 0,
     cnyProxy: 0,
     usdProxy: 0,
+    cnySaved: 0,
+    usdSaved: 0,
     unpriced: 0,
     id: header.id,
     title: null,
@@ -114,12 +118,14 @@ export function createSessionState(header, pricer) {
     turns: 0,
     userMessages: 0,
     requests: 0,
+    lastInput: 0,
+    peakInput: 0,
     buckets: zeroBuckets(),
     byHour: new Map(), // hour -> model -> cell. Days and windows roll up from this one time index.
     models: new Map(),
     lastModel: null,
     pendingModel: null,
-    last: null, // { key, buckets, hour, model, priced } of the replaceable sample
+    last: null, // { key, buckets, hour, model, priced, prevPeak } of the replaceable sample
     foldedCount: 0,
     liveSeq: -1,
     complete: false,
@@ -166,14 +172,21 @@ function applyUsage(state, event, usage) {
   const hour = hourKey(time);
   const model = route(event.data?.message?.source) ?? state.lastModel ?? state.pendingModel ?? 'unknown';
   const key = stepKey(event.data) ?? ('seq:' + (event.seq ?? state.events));
+  const contextTokens = buckets.input + buckets.cacheRead + buckets.cacheWrite;
   const priced = state.pricer !== null
     ? state.pricer(model, time, buckets)
-    : { cny: 0, usd: 0, cnyProxy: 0, usdProxy: 0, unpriced: totalOf(buckets) };
+    : { cny: 0, usd: 0, cnyProxy: 0, usdProxy: 0, cnySaved: 0, usdSaved: 0, unpriced: totalOf(buckets) };
 
-  // A replacement can change hour, model and tariff. Move the request as
-  // well as all its counters; otherwise empty rows survive across midnight.
-  if (state.last?.key === key) applySample(state, state.last, -1);
-  state.last = { key, buckets, hour, model, priced };
+  // A replacement can change hour, model, context size and tariff. Move the
+  // request as well as all its counters; otherwise empty rows survive across midnight.
+  let prevPeak = state.peakInput;
+  if (state.last?.key === key) {
+    applySample(state, state.last, -1);
+    prevPeak = state.last.prevPeak;
+  }
+  state.last = { key, buckets, hour, model, priced, prevPeak };
+  state.lastInput = contextTokens;
+  state.peakInput = Math.max(prevPeak, contextTokens);
   applySample(state, state.last, 1);
 }
 
@@ -231,11 +244,15 @@ export function sessionSummary(state) {
     turns: state.turns,
     userMessages: state.userMessages,
     requests: state.requests,
+    lastInput: state.lastInput,
+    peakInput: state.peakInput,
     buckets: { ...state.buckets },
     cny: state.cny,
     usd: state.usd,
     cnyProxy: state.cnyProxy,
     usdProxy: state.usdProxy,
+    cnySaved: state.cnySaved,
+    usdSaved: state.usdSaved,
     unpriced: state.unpriced,
     total: totalOf(state.buckets),
     mainModel: models.length > 0 ? models[0].model : 'unknown',
@@ -245,7 +262,7 @@ export function sessionSummary(state) {
 }
 
 function emptyCell() {
-  return { ...zeroBuckets(), requests: 0, cny: 0, usd: 0, cnyProxy: 0, usdProxy: 0, unpriced: 0 };
+  return { ...zeroBuckets(), requests: 0, cny: 0, usd: 0, cnyProxy: 0, usdProxy: 0, cnySaved: 0, usdSaved: 0, unpriced: 0 };
 }
 
 function merge(target, cell) {

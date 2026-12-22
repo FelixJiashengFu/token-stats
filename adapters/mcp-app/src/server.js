@@ -95,7 +95,7 @@ const sourceSchema = z.enum(sourcesForHost(args.host)).optional().describe(
 
 const server = new McpServer({
   name: 'token-stats',
-  version: '1.9.0',
+  version: '2.0.0',
 });
 
 registerAppResource(
@@ -103,7 +103,7 @@ registerAppResource(
   'Token Stats Dashboard',
   APP_URI,
   {
-    description: 'Interactive bilingual Token Stats dashboard: token breakdown, monthly budget, trend charts, per-model/session tables, CSV export, and CPU/GPU telemetry.',
+    description: 'Interactive bilingual Token Stats dashboard: 3D session-first flip card, token breakdown, cache savings, monthly budget, trend charts, per-model/session tables, CSV export, and CPU/GPU telemetry.',
     _meta: {
       ui: {
         prefersBorder: false,
@@ -134,9 +134,10 @@ registerAppTool(
   'open_token_stats',
   {
     title: 'Token Stats · Token 统计',
-    description: 'Open Token Stats for local usage including WorkBuddy China and International. Returns a text summary even without MCP Apps support. Costs are model estimates, not WorkBuddy credits.',
+    description: 'Open Token Stats for local usage including WorkBuddy China and International. Shows focused session stats first with click-to-flip to total tokens. Returns a text summary even without MCP Apps support. Costs are model estimates, not WorkBuddy credits.',
     inputSchema: {
       source: sourceSchema,
+      sessionId: z.string().optional().describe('Optional session or conversation ID to display on the hero session flip card.'),
       range: z.enum(['hourly', '7', '30', '90', '180', 'all']).optional().describe('Optional initial trend range.'),
       query: z.string().optional().describe('Optional initial session search query.'),
       model: z.string().optional().describe('Optional initial model filter.'),
@@ -155,13 +156,14 @@ registerAppTool(
       }),
     },
   },
-  async ({ source, range, query, model } = {}) => {
+  async ({ source, sessionId, range, query, model } = {}) => {
     try {
-      const summary = await service.getSummary({ source, days: 30, limit: 8 });
+      const summary = await service.getSummary({ source, sessionId, days: 30, limit: 8 });
       return okResult(
         {
           host: args.host,
           initialSource: source || summary.structured.activeSource,
+          initialSessionId: sessionId || '',
           initialRange: range || '',
           initialQuery: query || '',
           initialModel: model || '',
@@ -179,16 +181,17 @@ server.registerTool(
   'get_token_stats_summary',
   {
     title: 'Get Token Stats Summary',
-    description: 'Summarize local token usage, cache hit rate, models and sessions, including WorkBuddy China and International. Costs are model estimates, not WorkBuddy credits.',
+    description: 'Summarize local token usage, cache hit rate, cache savings, models and sessions (or one specific sessionId), including WorkBuddy China and International. Costs are model estimates, not WorkBuddy credits.',
     inputSchema: {
       source: sourceSchema,
+      sessionId: z.string().optional().describe('Optional session or conversation ID to highlight in the summary.'),
       days: z.number().int().min(1).max(3650).optional().describe('Summary window in days (default 30).'),
       limit: z.number().int().min(1).max(100).optional().describe('Maximum models and sessions to list (default 10).'),
     },
   },
-  async ({ source, days = 30, limit = 10 } = {}) => {
+  async ({ source, sessionId, days = 30, limit = 10 } = {}) => {
     try {
-      const summary = await service.getSummary({ source, days, limit });
+      const summary = await service.getSummary({ source, sessionId, days, limit });
       return okResult(summary.structured, summary.markdown);
     } catch (err) {
       return errResult(err);

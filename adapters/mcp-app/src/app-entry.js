@@ -27,7 +27,8 @@ const STR = {
     uptimeSys: '系统运行', settings: '价格与预算设置', currency: '货币符号', per1m: '单价（每 100 万 token）',
     defaultPrice: '默认单价', save: '保存', reset: '恢复默认', saved: '已保存', saving: '保存中…',
     search: '搜索标题 / 模型 / ID', sort: '排序', byTotal: '总用量', byCost: '估算成本',
-    byRecent: '最近活动', byCreated: '创建时间', title: '会话', model: '模型', created: '创建时间',
+    byRecent: '最近活动', byCreated: '创建时间', byCache: '缓存命中率', byContext: '峰值上下文',
+    title: '会话', model: '模型', created: '创建时间',
     recent: '最近活动', turns: '轮/消息', share: '占比', cost: '估算成本', showAll: '显示全部',
     showLess: '收起', loading: '正在读取真实会话统计…', indexing: '正在索引会话日志',
     predicted: '按当前节奏预计月底', overBudget: '已超出预算',
@@ -42,7 +43,7 @@ const STR = {
     priceMode: '计价方式', officialPrices: '内置价格表', customPrices: '自定义单价',
     coverage: '已计价', unpricedPart: '未计价',
     priceSources: '官方价格出处（按请求时段适用）',
-    timeline: '用量趋势', cacheRate: '缓存命中率', budgetOff: '未设预算',
+    timeline: '用量趋势', cacheRate: '缓存命中率', cacheRateShort: '缓存率', budgetOff: '未设预算',
     remaining: '剩余', partial: '部分计价', notPriced: '未计价', estimates: '成本为估算值，实际费用以服务商账单为准。',
     unknownCosts: '未计价部分不计入成本和预算。',
     selectPoint: '用方向键查看各时段', monthGroup: '按月汇总',
@@ -58,6 +59,23 @@ const STR = {
     avg: '有用量的会话平均消耗', cpuMemory: 'CPU 与内存',
     limited: '按已计价部分估算', details: '明细',
     proxyBadge: '代理底层价', langSwitch: 'EN',
+    // v2.0 strings
+    currentSession: '当前会话', focusedSession: '已选会话',
+    flipToTotal: '总 Token', flipToSession: '当前会话', flipToFocused: '已选会话',
+    flipHintTotal: '点击卡片翻转查看总 Token', flipHintSession: '点击卡片翻转回会话统计',
+    flipShortcut: '点击或按 F 翻转',
+    unpin: '回到当前', inspectSession: '查看', currentBadge: '当前',
+    contextNow: '当前上下文', peakContext: '峰值', avgPerReq: '均次',
+    turnsLabel: '对话轮数', messagesCount: '条消息', shareOfAll: '占总量',
+    cacheSaved: '缓存已省', monthSaved: '本月缓存已省', totalSaved: '累计缓存已省',
+    sessionEmpty: '当前会话尚无模型消耗，点一下翻转查看总 Token',
+    sessionModels: '本会话明细', duration: '持续',
+    dailyAvg: '日均', dailyBudgetLeft: '余日均可用', perDay: '/天',
+    statusOnTrack: '节奏正常', statusNear: '接近上限', statusProjOver: '预计超支', statusOver: '已超预算',
+    peakLabel: '峰值', avgLabel: '均值',
+    filterByModel: '查看相关会话',
+    copySummary: '复制摘要', copied: '已复制',
+    inspectLatest: '查看最近会话',
   },
   en: {
     panel: 'Token Stats', totalTokens: 'Total tokens', sessions: 'Sessions', requests: 'Model requests',
@@ -72,7 +90,8 @@ const STR = {
     uptimeSys: 'System uptime', settings: 'Prices & budget', currency: 'Currency symbol', per1m: 'Price (per 1M tokens)',
     defaultPrice: 'Default price', save: 'Save', reset: 'Reset defaults', saved: 'Saved', saving: 'Saving…',
     search: 'Search title, model or ID', sort: 'Sort', byTotal: 'Total usage', byCost: 'Est. cost',
-    byRecent: 'Most recent', byCreated: 'Created', title: 'Session', model: 'Model', created: 'Created',
+    byRecent: 'Most recent', byCreated: 'Created', byCache: 'Cache hit rate', byContext: 'Peak context',
+    title: 'Session', model: 'Model', created: 'Created',
     recent: 'Last active', turns: 'Turns/Msgs', share: 'Share', cost: 'Est. cost', showAll: 'Show all',
     showLess: 'Show less', loading: 'Loading real session statistics…', indexing: 'Indexing session logs',
     predicted: 'Month-end estimate', overBudget: 'Over budget',
@@ -87,7 +106,7 @@ const STR = {
     priceMode: 'Pricing', officialPrices: 'Built-in rates', customPrices: 'Custom prices',
     coverage: 'priced', unpricedPart: 'unpriced',
     priceSources: 'Official price sources (as of each request)',
-    timeline: 'Usage trend', cacheRate: 'Cache hit rate', budgetOff: 'No budget set',
+    timeline: 'Usage trend', cacheRate: 'Cache hit rate', cacheRateShort: 'Cache %', budgetOff: 'No budget set',
     remaining: 'Remaining', partial: 'Partly priced', notPriced: 'Unpriced', estimates: 'Costs are estimates. Refer to your provider’s bill for actual charges.',
     unknownCosts: 'Unpriced tokens are excluded from costs and budgets.',
     selectPoint: 'Use arrow keys to inspect intervals', monthGroup: 'Grouped by month',
@@ -103,6 +122,23 @@ const STR = {
     avg: 'Avg. per session with usage', cpuMemory: 'CPU & memory',
     limited: 'Priced usage only', details: 'Details',
     proxyBadge: 'proxy underlying', langSwitch: '中文',
+    // v2.0 strings
+    currentSession: 'Current session', focusedSession: 'Focused session',
+    flipToTotal: 'Total tokens', flipToSession: 'Current session', flipToFocused: 'Focused session',
+    flipHintTotal: 'Click card to flip to total tokens', flipHintSession: 'Click card to flip back to session',
+    flipShortcut: 'Click or press F to flip',
+    unpin: 'Back to current', inspectSession: 'Focus', currentBadge: 'Active',
+    contextNow: 'Latest context', peakContext: 'Peak', avgPerReq: 'Avg/req',
+    turnsLabel: 'Turns', messagesCount: 'msgs', shareOfAll: 'of total',
+    cacheSaved: 'Cache saved', monthSaved: 'Saved by cache this month', totalSaved: 'Total saved by cache',
+    sessionEmpty: 'No usage in this session yet — click to flip to total tokens',
+    sessionModels: 'Session details', duration: 'Duration',
+    dailyAvg: 'Daily avg', dailyBudgetLeft: 'Safe daily pace', perDay: '/day',
+    statusOnTrack: 'On track', statusNear: 'Near limit', statusProjOver: 'Projected over', statusOver: 'Over budget',
+    peakLabel: 'Peak', avgLabel: 'Avg',
+    filterByModel: 'Filter sessions',
+    copySummary: 'Copy summary', copied: 'Copied',
+    inspectLatest: 'Inspect latest session',
   },
 };
 
@@ -129,6 +165,28 @@ function tFor(lang, key) {
   return STR[lang]?.[key] ?? STR.zh[key] ?? key;
 }
 
+function FlipIcon() {
+  return h(
+    'svg',
+    {
+      width: 13,
+      height: 13,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      strokeWidth: 2.1,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      'aria-hidden': true,
+      className: 'ts-flip-ico',
+    },
+    h('path', { d: 'M3 12a9 9 0 0 1 15.36-6.36L21 8' }),
+    h('path', { d: 'M21 3v5h-5' }),
+    h('path', { d: 'M21 12a9 9 0 0 1-15.36 6.36L3 16' }),
+    h('path', { d: 'M3 21v-5h5' }),
+  );
+}
+
 const official = (settings) => settings.mode !== 'custom';
 const currencyOf = (settings) => (official(settings) ? 'CA$' : settings.currency);
 const hasPrice = (settings, model) => Object.hasOwn(settings.prices || {}, model);
@@ -144,6 +202,11 @@ function customCost(settings, row) {
   ) / 1e6;
 }
 
+function customSaved(settings, row) {
+  const rates = priceFor(settings, row.model);
+  return ((row.cacheRead || 0) * Math.max(0, rates.input - rates.cacheRead)) / 1e6;
+}
+
 function costOf(data, settings, row) {
   if (!official(settings)) {
     const models = row === data.totals ? data.models : row.models;
@@ -155,11 +218,40 @@ function costOf(data, settings, row) {
   return (row.cny + row.cnyProxy) * fx.cnyCad + (row.usd + row.usdProxy) * fx.usdCad;
 }
 
+function savedOf(data, settings, row) {
+  if (!official(settings)) {
+    const models = row === data.totals ? data.models : row.models;
+    return models?.length
+      ? models.reduce((sum, m) => sum + customSaved(settings, m), 0)
+      : customSaved(settings, { model: row.mainModel || row.model || '*', ...(row.buckets ?? row) });
+  }
+  const fx = data.pricing.fx;
+  return (row.cnySaved || 0) * fx.cnyCad + (row.usdSaved || 0) * fx.usdCad;
+}
+
+function savedLabel(data, settings, row, local = false) {
+  const cny = local && official(settings) && row.currency === 'CNY';
+  const value = cny ? (row.cnySaved || 0) : savedOf(data, settings, row);
+  if (!(value > 0)) return '';
+  return fmtMoney(value, cny ? '¥' : currencyOf(settings));
+}
+
 function costLabel(data, settings, row, lang, local = false) {
   if (official(settings) && row.total && row.unpriced === row.total) return tFor(lang, 'notPriced');
   const cny = local && official(settings) && row.currency === 'CNY';
   const value = cny ? row.cny + row.cnyProxy : costOf(data, settings, row);
   return fmtMoney(value, cny ? '¥' : currencyOf(settings));
+}
+
+function cacheRateOf(b) {
+  const denom = (b.cacheRead || 0) + (b.input || 0) + (b.cacheWrite || 0);
+  return denom > 0 ? (b.cacheRead || 0) / denom : 0;
+}
+
+function shortModelName(model) {
+  if (!model) return '—';
+  const idx = model.lastIndexOf('/');
+  return idx >= 0 ? model.slice(idx + 1) : model;
 }
 
 const formats = {};
@@ -185,10 +277,12 @@ function fmtBytes(n) {
 }
 
 function fmtDuration(sec) {
-  const hours = Math.floor(sec / 3600);
-  return hours > 23
-    ? `${Math.floor(hours / 24)}d ${hours % 24}h`
-    : `${hours}h ${Math.floor(sec / 60) % 60}m`;
+  const s = Math.max(0, Math.floor(sec || 0));
+  if (s < 60) return `${s}s`;
+  const hours = Math.floor(s / 3600);
+  if (hours > 23) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  if (hours > 0) return `${hours}h ${Math.floor(s / 60) % 60}m`;
+  return `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -199,11 +293,38 @@ function fmtDate(ts, timeOnly = false) {
   return timeOnly ? `${time}:${pad(d.getSeconds())}` : `${d.getMonth() + 1}/${d.getDate()} ${time}`;
 }
 
+function extractHostSessionId(ctx) {
+  if (!ctx || typeof ctx !== 'object') return '';
+  const candidates = [
+    ctx.conversationId,
+    ctx.sessionId,
+    ctx.activeSessionId,
+    ctx.context?.conversationId,
+    ctx.context?.sessionId,
+  ];
+  for (const val of candidates) {
+    if (typeof val === 'string' && val.trim()) return val.trim();
+  }
+  return '';
+}
+
 function mergeResponse(prev, next, errorText) {
   const { unchanged, changes, ...payload } = next;
   if (unchanged && prev?.revision === next.revision) return { ...prev, ...payload };
   for (const s of changes?.upsert ?? payload.sessions ?? []) {
-    s.models ??= [{ model: s.mainModel, ...s.buckets, requests: s.requests, total: s.total }];
+    s.models ??= [{
+      model: s.mainModel,
+      ...s.buckets,
+      requests: s.requests,
+      total: s.total,
+      cny: s.cny,
+      usd: s.usd,
+      cnyProxy: s.cnyProxy,
+      usdProxy: s.usdProxy,
+      cnySaved: s.cnySaved ?? 0,
+      usdSaved: s.usdSaved ?? 0,
+      unpriced: s.unpriced,
+    }];
   }
   if (changes && prev?.revision === changes.base) {
     const rows = new Map(prev.sessions.map((s) => [s.id, s]));
@@ -215,6 +336,20 @@ function mergeResponse(prev, next, errorText) {
     throw new Error(errorText);
   }
   return payload;
+}
+
+function useInert(hidden) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (ref.current) ref.current.inert = hidden;
+  }, [hidden]);
+  return ref;
+}
+
+function shouldIgnoreFlip(e) {
+  if (e.defaultPrevented) return true;
+  if (window.getSelection?.()?.toString()) return true;
+  return Boolean(e.target?.closest?.('button, a, summary, details, input, select, [data-no-flip]'));
 }
 
 const div = (className, ...children) => h('div', { className }, ...children);
@@ -243,71 +378,288 @@ function Meter({ ratio, color }) {
   return div('ts-meter', h('i', { style: { width, background: color } }));
 }
 
-function Summary({ data, settings, lang }) {
+function renderStackAndLegend(buckets, total, lang) {
   const t = (k) => tFor(lang, k);
-  const { totals, windows, counts } = data;
-  const rate = totals.cacheRead / (totals.cacheRead + totals.input + totals.cacheWrite || 1);
   const fields = [
     ['input', '--ts-brand'],
     ['cacheRead', '--ts-teal'],
     ['cacheWrite', '--ts-gold'],
     ['output', '--ts-purple'],
-  ].filter(([key]) => key !== 'cacheWrite' || totals.cacheWrite);
+  ].filter(([key]) => key !== 'cacheWrite' || buckets.cacheWrite);
 
-  const metric = (label, value, detail) => div(
+  return [
+    div(
+      'ts-stack',
+      ...fields.map(([key, color]) => h('i', {
+        key,
+        style: { width: `${(100 * (buckets[key] || 0)) / (total || 1)}%`, background: `var(${color})` },
+      })),
+    ),
+    div(
+      'ts-legend',
+      ...fields.map(([key, color]) => h(
+        'span',
+        { key, title: `${t(key)} ${fmtInt(lang, buckets[key] || 0)}` },
+        h('i', { style: { background: `var(${color})` } }),
+        t(key),
+        ' ',
+        h('b', null, fmtTokens(lang, buckets[key] || 0)),
+      )),
+      buckets.reasoning > 0 ? span('ts-note', `${t('reasoning')} ${fmtTokens(lang, buckets.reasoning)}`) : null,
+    ),
+  ];
+}
+
+function Summary({
+  data, settings, lang, activeSource, activeSession, sessionMode,
+  onUnpin, onInspectLatest, flipped, onFlip, flipTriggerRef,
+}) {
+  const t = (k) => tFor(lang, k);
+  const { totals, windows, counts } = data;
+  const frontBtn = useRef(null);
+  const backBtn = useRef(null);
+  const focusAfterFlip = useRef(false);
+  const hasSession = Boolean(activeSession);
+  const frontRef = useInert(hasSession && flipped);
+  const backRef = useInert(hasSession && !flipped);
+
+  useEffect(() => {
+    if (!focusAfterFlip.current) return;
+    focusAfterFlip.current = false;
+    (flipped ? backBtn : frontBtn).current?.focus?.();
+  }, [flipped]);
+
+  const triggerFlip = (next, moveFocus = false) => {
+    focusAfterFlip.current = moveFocus;
+    onFlip(next);
+  };
+  if (flipTriggerRef) {
+    flipTriggerRef.current = hasSession ? () => triggerFlip(!flipped, true) : null;
+  }
+
+  const metric = (label, value, detail, extra) => div(
     'ts-metric',
     span('ts-label', label),
-    h('strong', null, value),
-    div('ts-note', detail),
+    div('ts-metric-val', h('strong', null, value), extra || null),
+    div('ts-note ts-truncate', detail),
+  );
+
+  const totalRate = cacheRateOf(totals);
+  const totalSavedText = savedLabel(data, settings, totals);
+  const prior6d = Math.max(0, windows.last7d.total - windows.today.total);
+  const avg7d = windows.last7d.total / 7;
+  const todayDelta = prior6d > 0 && avg7d > 0 && windows.today.total > 0
+    ? (windows.today.total - avg7d) / avg7d
+    : null;
+  const deltaBadge = todayDelta !== null && Math.abs(todayDelta) >= 0.05
+    ? span(
+      `ts-delta ${todayDelta > 0.25 ? 'ts-delta-up' : todayDelta < -0.1 ? 'ts-delta-down' : ''}`,
+      `${todayDelta > 0 ? '+' : ''}${Math.round(todayDelta * 100)}%`,
+    )
+    : null;
+
+  const renderTotalFace = (isBackFace) => {
+    const isVisible = !isBackFace || flipped;
+    const headerRight = div(
+      'ts-row ts-head-right',
+      span('ts-note', `${t('cacheRate')} ${pct(totalRate)}`),
+      totalSavedText ? span('ts-pill ts-pill-pos', `${t('cacheSaved')} ${totalSavedText}`) : null,
+      isBackFace
+        ? h(
+          'button',
+          {
+            ref: backBtn,
+            type: 'button',
+            className: 'ts-flip-btn',
+            title: t('flipShortcut'),
+            onClick: (e) => { e.stopPropagation(); triggerFlip(false, true); },
+          },
+          h(FlipIcon),
+          span('', sessionMode === 'pinned' ? t('flipToFocused') : t('flipToSession')),
+        )
+        : (data.sessions.length > 0 && onInspectLatest
+          ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'ts-flip-btn',
+              onClick: () => onInspectLatest(),
+            },
+            span('', t('inspectLatest')),
+          )
+          : null),
+    );
+
+    return h(
+      'section',
+      {
+        ref: isBackFace ? backRef : undefined,
+        'aria-hidden': isBackFace ? !flipped : undefined,
+        className: `ts-card ts-totals${isBackFace ? ' ts-flip-face ts-flip-back' : ''}`,
+        onClick: isBackFace ? ((e) => { if (!shouldIgnoreFlip(e)) triggerFlip(false); }) : undefined,
+      },
+      div('ts-between ts-card-head', heading(t('totalTokens')), headerRight),
+      div(isVisible ? 'ts-large' : 'ts-large-back', fmtInt(lang, totals.total)),
+      ...renderStackAndLegend(totals, totals.total, lang),
+      div(
+        'ts-metrics',
+        metric(t('today'), fmtTokens(lang, windows.today.total), costLabel(data, settings, windows.today, lang), deltaBadge),
+        metric(t('last7d'), fmtTokens(lang, windows.last7d.total), `${t('last30d')} ${fmtTokens(lang, windows.last30d.total)}`),
+        metric(t('sessions'), fmtInt(lang, counts.sessions), `${t('activeToday')} ${fmtInt(lang, counts.activeToday)} · ${t('live')} ${fmtInt(lang, counts.live)}`),
+        metric(t('requests'), fmtInt(lang, totals.requests), `${t('today')} ${fmtInt(lang, windows.today.requests)}`),
+      ),
+      div(
+        'ts-between ts-card-foot',
+        h(
+          'details',
+          { className: 'ts-more ts-note' },
+          h('summary', null, t('details')),
+          div(
+            'ts-row',
+            `${t('createdMonth')} ${fmtInt(lang, counts.createdThisMonth)}`,
+            ' · ',
+            `${t('withUsage')} ${fmtInt(lang, counts.withUsage)}`,
+            ' · ',
+            `${t('avg')} ${fmtTokens(lang, Math.round(totals.total / Math.max(1, counts.withUsage)))}`,
+            ' · ',
+            `${t('last30d')} ${costLabel(data, settings, windows.last30d, lang)}`,
+            totalSavedText ? ` · ${t('totalSaved')} ${totalSavedText}` : '',
+          ),
+        ),
+        isBackFace ? span('ts-flip-hint', t('flipHintSession')) : null,
+      ),
+    );
+  };
+
+  if (!hasSession) {
+    return div('ts-overview', renderTotalFace(false), h(Budget, { data, settings, lang }));
+  }
+
+  const s = activeSession;
+  const sRate = cacheRateOf(s.buckets);
+  const sSavedText = savedLabel(data, settings, s);
+  const share = s.total / (totals.total || 1);
+  const avgPerReq = s.requests > 0 ? Math.round(s.total / s.requests) : 0;
+  const hasContext = (s.lastInput || 0) > 0 || (s.peakInput || 0) > 0;
+  const hasTurns = (s.turns || 0) > 0 || (s.userMessages || 0) > 0;
+  const durationSec = s.createdAt && s.updatedAt && s.updatedAt > s.createdAt
+    ? Math.floor((s.updatedAt - s.createdAt) / 1000)
+    : 0;
+  const modelExtra = s.models.length > 1 ? ` +${s.models.length - 1}` : '';
+  const sessionTitle = s.title || s.id;
+  const srcBadge = activeSource === 'all' && s.source ? SOURCE_BADGES[s.source] || s.source : null;
+
+  const sessionFace = h(
+    'section',
+    {
+      ref: frontRef,
+      'aria-hidden': flipped,
+      className: 'ts-card ts-totals ts-session-hero ts-flip-face ts-flip-front',
+      onClick: (e) => { if (!shouldIgnoreFlip(e)) triggerFlip(true); },
+    },
+    div(
+      'ts-between ts-card-head',
+      div(
+        'ts-row ts-session-heading',
+        s.live ? h('span', { className: 'ts-live-dot', 'aria-hidden': true }) : null,
+        heading(sessionMode === 'pinned' ? t('focusedSession') : t('currentSession')),
+        s.live ? span('ts-pill ts-pill-live', t('live')) : null,
+        srcBadge ? span('ts-pill', srcBadge) : null,
+      ),
+      div(
+        'ts-row ts-head-right',
+        sessionMode === 'pinned' && onUnpin
+          ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'ts-ghost-btn',
+              'data-no-flip': '1',
+              onClick: (e) => { e.stopPropagation(); onUnpin(); },
+            },
+            t('unpin'),
+          )
+          : null,
+        h(
+          'button',
+          {
+            ref: frontBtn,
+            type: 'button',
+            className: 'ts-flip-btn',
+            title: t('flipShortcut'),
+            onClick: (e) => { e.stopPropagation(); triggerFlip(true, true); },
+          },
+          h(FlipIcon),
+          span('', t('flipToTotal')),
+        ),
+      ),
+    ),
+    div(
+      'ts-between ts-session-sub',
+      div('ts-session-title ts-truncate', h('span', { title: sessionTitle }, sessionTitle)),
+      div(
+        'ts-row ts-head-right',
+        span('ts-note', `${t('cacheRate')} ${pct(sRate)}`),
+        sSavedText ? span('ts-pill ts-pill-pos', `${t('cacheSaved')} ${sSavedText}`) : null,
+      ),
+    ),
+    div(flipped ? 'ts-large-back' : 'ts-large', fmtInt(lang, s.total)),
+    s.total > 0
+      ? h(React.Fragment, null, ...renderStackAndLegend(s.buckets, s.total, lang))
+      : div('ts-note ts-session-empty', t('sessionEmpty')),
+    div(
+      'ts-metrics',
+      metric(
+        t('estCostShort'),
+        costLabel(data, settings, s, lang),
+        `${official(settings) && s.unpriced > 0 && s.unpriced !== s.total ? `${t('partial')} · ` : ''}${t('shareOfAll')} ${pct(share)}`,
+      ),
+      hasContext
+        ? metric(
+          t('contextNow'),
+          fmtTokens(lang, s.lastInput || s.peakInput),
+          `${t('peakContext')} ${fmtTokens(lang, s.peakInput || s.lastInput)}`,
+        )
+        : metric(t('avgPerReq'), fmtTokens(lang, avgPerReq), `${t('recent')} ${fmtDate(s.updatedAt)}`),
+      metric(t('requests'), fmtInt(lang, s.requests), `${t('avgPerReq')} ${fmtTokens(lang, avgPerReq)}`),
+      hasTurns
+        ? metric(t('turnsLabel'), fmtInt(lang, s.turns || s.userMessages), `${shortModelName(s.mainModel)}${modelExtra}`)
+        : metric(t('recent'), fmtDate(s.updatedAt, true), `${shortModelName(s.mainModel)}${modelExtra}`),
+    ),
+    div(
+      'ts-between ts-card-foot',
+      h(
+        'details',
+        { className: 'ts-more ts-note' },
+        h('summary', null, t('sessionModels')),
+        div(
+          'ts-session-breakdown',
+          div(
+            'ts-row',
+            `${t('sessionId')} ${s.id.slice(0, 22)} · ${t('created')} ${fmtDate(s.createdAt)} · ${t('recent')} ${fmtDate(s.updatedAt)}`,
+            durationSec > 0 ? ` · ${t('duration')} ${fmtDuration(durationSec)}` : '',
+            s.userMessages > 0 ? ` · ${fmtInt(lang, s.userMessages)} ${t('messagesCount')}` : '',
+          ),
+          ...s.models.map((m) => h(
+            'div',
+            { key: m.model, className: 'ts-session-model-row' },
+            span('ts-truncate', h('b', { title: m.model }, m.model)),
+            span(
+              'ts-note',
+              `${fmtTokens(lang, m.total)} · ${t('cacheRateShort')} ${pct(cacheRateOf(m))} · ${fmtInt(lang, m.requests)} ${t('requests')}`,
+            ),
+          )),
+        ),
+      ),
+      span('ts-flip-hint', t('flipHintTotal')),
+    ),
   );
 
   return div(
     'ts-overview',
     div(
-      'ts-card ts-totals',
-      div('ts-between', heading(t('totalTokens')), span('ts-note', `${t('cacheRate')} ${pct(rate)}`)),
-      div('ts-large', fmtInt(lang, totals.total)),
-      div(
-        'ts-stack',
-        ...fields.map(([key, color]) => h('i', {
-          key,
-          style: { width: `${(100 * totals[key]) / (totals.total || 1)}%`, background: `var(${color})` },
-        })),
-      ),
-      div(
-        'ts-legend',
-        ...fields.map(([key, color]) => h(
-          'span',
-          { key, title: `${t(key)} ${fmtInt(lang, totals[key])}` },
-          h('i', { style: { background: `var(${color})` } }),
-          t(key),
-          ' ',
-          h('b', null, fmtTokens(lang, totals[key])),
-        )),
-      ),
-      totals.reasoning > 0 ? span('ts-note', `${t('reasoning')} ${fmtTokens(lang, totals.reasoning)}`) : null,
-      div(
-        'ts-metrics',
-        metric(t('today'), fmtTokens(lang, windows.today.total), costLabel(data, settings, windows.today, lang)),
-        metric(t('last7d'), fmtTokens(lang, windows.last7d.total), `${t('last30d')} ${fmtTokens(lang, windows.last30d.total)}`),
-        metric(t('sessions'), fmtInt(lang, counts.sessions), `${t('activeToday')} ${fmtInt(lang, counts.activeToday)} · ${t('live')} ${fmtInt(lang, counts.live)}`),
-        metric(t('requests'), fmtInt(lang, totals.requests), `${t('today')} ${fmtInt(lang, windows.today.requests)}`),
-      ),
-      h(
-        'details',
-        { className: 'ts-more ts-note' },
-        h('summary', null, t('details')),
-        div(
-          'ts-row',
-          `${t('createdMonth')} ${fmtInt(lang, counts.createdThisMonth)}`,
-          ' · ',
-          `${t('withUsage')} ${fmtInt(lang, counts.withUsage)}`,
-          ' · ',
-          `${t('avg')} ${fmtTokens(lang, Math.round(totals.total / Math.max(1, counts.withUsage)))}`,
-          ' · ',
-          `${t('last30d')} ${costLabel(data, settings, windows.last30d, lang)}`,
-        ),
-      ),
+      'ts-flip-stage',
+      div(`ts-flip-card${flipped ? ' ts-flipped' : ''}`, sessionFace, renderTotalFace(true)),
     ),
     h(Budget, { data, settings, lang }),
   );
@@ -318,20 +670,35 @@ function Budget({ data, settings, lang }) {
   const row = data.windows.monthToDate;
   const cur = currencyOf(settings);
   const amount = costOf(data, settings, row);
+  const monthSaved = savedOf(data, settings, row);
   const { budget } = settings;
   const ratio = budget ? amount / budget : 0;
   const [year, month, day] = data.windows.today.day.split('-').map(Number);
-  const projected = (amount * new Date(year, month, 0).getDate()) / Math.max(1, day);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const elapsedDays = Math.max(1, day);
+  const daysLeft = Math.max(0, daysInMonth - elapsedDays);
+  const dailyAvg = amount / elapsedDays;
+  const projected = (amount * daysInMonth) / elapsedDays;
   const covered = data.pricing.coverage;
   const money = (value) => fmtMoney(value, cur);
   const unknown = official(settings) && row.unpriced && row.total === row.unpriced;
+  const statusBadge = budget > 0 && !unknown
+    ? (ratio > 1 ? ['ts-pill-err', t('statusOver')]
+      : projected > budget ? ['ts-pill-warn', t('statusProjOver')]
+        : ratio >= 0.8 ? ['ts-pill-warn', t('statusNear')]
+          : ['ts-pill-pos', t('statusOnTrack')])
+    : null;
 
   return div(
     'ts-card ts-budget',
     div(
       'ts-between',
       heading(t('budget')),
-      span(ratio > 1 ? 'ts-error' : 'ts-note', !budget ? t('budgetOff') : unknown ? '—' : pct(ratio)),
+      div(
+        'ts-row ts-head-right',
+        statusBadge ? span(`ts-pill ${statusBadge[0]}`, statusBadge[1]) : null,
+        span(ratio > 1 ? 'ts-error' : 'ts-note', !budget ? t('budgetOff') : unknown ? '—' : pct(ratio)),
+      ),
     ),
     div(
       'ts-spend',
@@ -351,6 +718,22 @@ function Budget({ data, settings, lang }) {
         'ts-between ts-note',
         t('predicted'),
         span(budget > 0 && projected > budget ? 'ts-error' : '', money(projected)),
+      )
+      : null,
+    !unknown && amount > 0
+      ? div(
+        'ts-between ts-note',
+        span('', `${t('dailyAvg')} ${money(dailyAvg)}${t('perDay')}`),
+        budget > 0 && amount < budget && daysLeft > 0
+          ? span('', `${t('dailyBudgetLeft')} ${money((budget - amount) / daysLeft)}${t('perDay')}`)
+          : null,
+      )
+      : null,
+    monthSaved > 0
+      ? div(
+        'ts-between ts-note',
+        span('', t('monthSaved')),
+        span('ts-pos', money(monthSaved)),
       )
       : null,
     div('ts-divider'),
@@ -373,15 +756,22 @@ function seriesFor(data, settings, range) {
   const groups = new Map();
   for (const row of rows) {
     const key = hourly ? row.hour : month ? row.day.slice(0, 7) : row.day;
-    const point = groups.get(key) ?? { total: 0, requests: 0, cost: 0, unpriced: 0 };
+    const point = groups.get(key) ?? { total: 0, requests: 0, cost: 0, unpriced: 0, input: 0, cacheRead: 0, cacheWrite: 0 };
     point.total += row.total;
     point.requests += row.requests;
     point.cost += costOf(data, settings, row);
     point.unpriced += row.unpriced;
+    point.input += row.input || 0;
+    point.cacheRead += row.cacheRead || 0;
+    point.cacheWrite += row.cacheWrite || 0;
     groups.set(key, point);
   }
   const points = [];
-  const add = (key) => points.push({ key, total: 0, requests: 0, cost: 0, unpriced: 0, ...groups.get(key) });
+  const add = (key) => {
+    const g = groups.get(key) ?? { total: 0, requests: 0, cost: 0, unpriced: 0, input: 0, cacheRead: 0, cacheWrite: 0 };
+    const denom = g.cacheRead + g.input + g.cacheWrite;
+    points.push({ key, ...g, cacheRate: denom > 0 ? (g.cacheRead / denom) * 100 : 0 });
+  };
   if (hourly) {
     for (let i = 0; i < 24; i += 1) add(`${today}T${pad(i)}`);
   } else if (month) {
@@ -430,6 +820,17 @@ function Trend({ data, settings, lang, initialRange }) {
   const unpriced = official(settings) && points.some((p) => p.unpriced > 0);
   const unknown = unpriced && !points.some((p) => p.total > p.unpriced);
   const isCost = metric === 'cost';
+  const isCache = metric === 'cacheRate';
+  const activePoints = points.filter((p) => p.requests > 0);
+  const totalCacheDenom = points.reduce((s, p) => s + p.cacheRead + p.input + p.cacheWrite, 0);
+  const weightedCache = totalCacheDenom > 0
+    ? (points.reduce((s, p) => s + p.cacheRead, 0) / totalCacheDenom) * 100
+    : 0;
+  const peakVal = activePoints.reduce((m, p) => Math.max(m, p[metric]), 0);
+  const avgVal = isCache
+    ? weightedCache
+    : (activePoints.length > 0 ? total / activePoints.length : 0);
+  const fmtVal = (n) => (isCache ? `${n.toFixed(1)}%` : isCost ? fmtMoney(n, unit) : fmtTokens(lang, Math.round(n)));
 
   return div(
     'ts-card ts-trend',
@@ -438,7 +839,7 @@ function Trend({ data, settings, lang, initialRange }) {
       heading(t('timeline')),
       h(Choices, {
         label: t('metric'),
-        options: [['total', t('token')], ['cost', t('estCostShort')]],
+        options: [['total', t('token')], ['cost', t('estCostShort')], ['cacheRate', t('cacheRateShort')]],
         value: metric,
         onChange: setMetric,
       }),
@@ -446,32 +847,56 @@ function Trend({ data, settings, lang, initialRange }) {
     div('ts-toolbar', h(Choices, { label: t('rangeLabel'), options: rangeOptions, value: range, onChange: setRange })),
     div(
       'ts-row ts-range-summary',
-      h('strong', null, isCost ? (unknown ? t('notPriced') : fmtMoney(total, unit)) : fmtInt(lang, total)),
+      h(
+        'strong',
+        null,
+        isCache
+          ? `${weightedCache.toFixed(1)}%`
+          : isCost
+            ? (unknown ? t('notPriced') : fmtMoney(total, unit))
+            : fmtInt(lang, total),
+      ),
       span('ts-note', `${fmtInt(lang, requests)} ${t('requests')}`),
+      activePoints.length > 1 && !(unknown && isCost)
+        ? span('ts-note', `${t('avgLabel')} ${fmtVal(avgVal)} · ${t('peakLabel')} ${fmtVal(peakVal)}`)
+        : null,
       month ? span('ts-note', t('monthGroup')) : null,
       isCost && unpriced && !unknown ? span('ts-warn', t('limited')) : null,
     ),
     !requests || (unknown && isCost)
       ? div('ts-empty', !requests ? t('empty') : t('unknownCosts'))
-      : h(Plot, { key: range, points, metric, unit, hourly, month, settings, lang }),
+      : h(Plot, {
+        key: `${range}:${metric}`,
+        points,
+        metric,
+        unit,
+        hourly,
+        month,
+        settings,
+        lang,
+        avgVal: activePoints.length > 1 ? avgVal : 0,
+      }),
   );
 }
 
-function Plot({ points, metric, unit, hourly, month, settings, lang }) {
+function Plot({ points, metric, unit, hourly, month, settings, lang, avgVal }) {
   const t = (k) => tFor(lang, k);
   const [active, setActive] = useState(null);
   const end = points.length - 1;
   const index = Math.max(0, Math.min(end, active ?? end));
   const selected = points[index];
   const isCost = metric === 'cost';
-  const max = points.reduce((m, p) => Math.max(m, p[metric]), 0);
+  const isCache = metric === 'cacheRate';
+  const max = isCache ? 100 : points.reduce((m, p) => Math.max(m, p[metric]), 0);
   const scale = max || 1;
-  const format = (n) => (isCost ? fmtMoney(n, unit) : fmtTokens(lang, Math.round(n)));
+  const format = (n) => (isCache ? `${Math.round(n)}%` : isCost ? fmtMoney(n, unit) : fmtTokens(lang, Math.round(n)));
   const label = (key) => (hourly ? `${key.slice(11)}:00` : month ? key : key.slice(5));
   const price = official(settings) && selected.unpriced && selected.total === selected.unpriced
     ? t('notPriced')
     : fmtMoney(selected.cost, unit);
-  const detail = `${hourly ? label(selected.key) : selected.key} · ${fmtInt(lang, selected.total)} ${t('tokensUnit')} · ${price} · ${fmtInt(lang, selected.requests)} ${t('requests')}`;
+  const detail = `${hourly ? label(selected.key) : selected.key} · ${fmtInt(lang, selected.total)} ${t('tokensUnit')} · ${price} · ${t('cacheRateShort')} ${selected.cacheRate.toFixed(1)}% · ${fmtInt(lang, selected.requests)} ${t('requests')}`;
+  const barColor = isCache ? 'var(--ts-purple)' : isCost ? 'var(--ts-teal)' : 'var(--ts-brand)';
+  const avgPct = avgVal > 0 ? Math.min(98, Math.max(2, (100 * avgVal) / scale)) : 0;
 
   const onKeyDown = (e) => {
     const target = {
@@ -516,13 +941,14 @@ function Plot({ points, metric, unit, hourly, month, settings, lang }) {
         onPointerDown: atPointer,
         onPointerLeave: (e) => { if (e.pointerType !== 'touch') setActive(null); },
       },
+      avgPct > 0 ? h('div', { className: 'ts-avg-line', style: { bottom: `${avgPct}%` }, 'aria-hidden': true }) : null,
       points.map((p, i) => h(
         'i',
         { key: p.key, className: active != null && i === index ? 'ts-selected' : '' },
         h('b', {
           style: {
             height: `${p[metric] ? Math.max(1.5, (100 * p[metric]) / scale) : 0}%`,
-            background: isCost ? 'var(--ts-teal)' : 'var(--ts-brand)',
+            background: barColor,
           },
         }),
       )),
@@ -544,7 +970,7 @@ function Plot({ points, metric, unit, hourly, month, settings, lang }) {
   );
 }
 
-function ModelList({ data, settings, lang }) {
+function ModelList({ data, settings, lang, onFilterModel }) {
   const t = (k) => tFor(lang, k);
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? data.models : data.models.slice(0, 4);
@@ -572,32 +998,39 @@ function ModelList({ data, settings, lang }) {
     data.models.length
       ? div(
         'ts-list',
-        ...shown.map((m) => h(
-          'details',
-          { key: m.model },
-          h(
-            'summary',
-            null,
-            div(
-              'ts-nowrap',
-              h('b', { className: 'ts-truncate', title: m.model }, m.model),
-              span('ts-note', pct(m.share)),
-            ),
-            h(Meter, { ratio: m.share }),
-            div(
-              'ts-between ts-note',
-              span('', `${fmtTokens(lang, m.total)} ${t('tokensUnit')}`),
-              span(
-                '',
-                official(settings) && m.basis === 'official-underlying-proxy' ? `${t('proxyBadge')} · ` : '',
-                official(settings) && m.unpriced && m.total !== m.unpriced ? `${t('partial')} · ` : '',
-                costLabel(data, settings, m, lang, true),
+        ...shown.map((m) => {
+          const mSaved = savedLabel(data, settings, m, true);
+          return h(
+            'details',
+            { key: m.model },
+            h(
+              'summary',
+              null,
+              div(
+                'ts-nowrap',
+                h('b', { className: 'ts-truncate', title: m.model }, m.model),
+                span('ts-note', pct(m.share)),
+              ),
+              h(Meter, { ratio: m.share }),
+              div(
+                'ts-between ts-note',
+                span('', `${fmtTokens(lang, m.total)} ${t('tokensUnit')} · ${t('cacheRateShort')} ${pct(cacheRateOf(m))}`),
+                span(
+                  '',
+                  official(settings) && m.basis === 'official-underlying-proxy' ? `${t('proxyBadge')} · ` : '',
+                  official(settings) && m.unpriced && m.total !== m.unpriced ? `${t('partial')} · ` : '',
+                  costLabel(data, settings, m, lang, true),
+                ),
               ),
             ),
-          ),
-          div('ts-note', details(m)),
-          official(settings) && m.unpriced > 0 ? div('ts-warn', `${t('notPriced')} ${fmtInt(lang, m.unpriced)}`) : null,
-        )),
+            div('ts-note', details(m)),
+            mSaved ? div('ts-pos ts-note-sm', `${t('cacheSaved')} ${mSaved}`) : null,
+            official(settings) && m.unpriced > 0 ? div('ts-warn', `${t('notPriced')} ${fmtInt(lang, m.unpriced)}`) : null,
+            onFilterModel
+              ? div('ts-model-act', button(t('filterByModel'), () => onFilterModel(m.model), { className: 'ts-ghost-btn' }))
+              : null,
+          );
+        }),
       )
       : div('ts-empty', t('empty')),
   );
@@ -673,8 +1106,31 @@ function System({ cpu, gpu, lang }) {
   );
 }
 
-function SessionDetail({ session, lang }) {
+function buildMarkdownSummary(data, settings, lang, activeSession) {
   const t = (k) => tFor(lang, k);
+  const { totals, windows, counts } = data;
+  const lines = [`### ${t('panel')} (${data.windows.today.day})`];
+  if (activeSession) {
+    lines.push(
+      `- **${t('currentSession')}**: ${activeSession.title || activeSession.id} — ${fmtInt(lang, activeSession.total)} ${t('tokensUnit')} (${costLabel(data, settings, activeSession, lang)}, ${t('cacheRate')} ${pct(cacheRateOf(activeSession.buckets))})`,
+    );
+  }
+  lines.push(
+    `- **${t('totalTokens')}**: ${fmtInt(lang, totals.total)} (${t('cacheRate')} ${pct(cacheRateOf(totals))}, ${t('estCost')} ${costLabel(data, settings, totals, lang)})`,
+  );
+  lines.push(
+    `- **${t('today')} / ${t('last7d')} / ${t('budget')}**: ${fmtTokens(lang, windows.today.total)} (${costLabel(data, settings, windows.today, lang)}) / ${fmtTokens(lang, windows.last7d.total)} / ${costLabel(data, settings, windows.monthToDate, lang)}`,
+  );
+  lines.push(`- **${t('sessions')} / ${t('requests')}**: ${fmtInt(lang, counts.sessions)} / ${fmtInt(lang, totals.requests)}`);
+  return lines.join('\n');
+}
+
+function SessionDetail({ data, settings, session, lang }) {
+  const t = (k) => tFor(lang, k);
+  const sSaved = savedLabel(data, settings, session);
+  const dur = session.createdAt && session.updatedAt && session.updatedAt > session.createdAt
+    ? Math.floor((session.updatedAt - session.createdAt) / 1000)
+    : 0;
   return div(
     'ts-detail',
     div('ts-note', `${t('sessionId')} · ${session.id}${session.source ? ` · ${SOURCE_BADGES[session.source] || session.source}` : ''}`),
@@ -683,13 +1139,18 @@ function SessionDetail({ session, lang }) {
       [
         `${t('created')} ${fmtDate(session.createdAt)}`,
         `${t('recent')} ${fmtDate(session.updatedAt)}`,
+        dur > 0 ? `${t('duration')} ${fmtDuration(dur)}` : null,
         `${t('requests')} ${fmtInt(lang, session.requests)}`,
         `${t('turns')} ${session.turns}/${session.userMessages}`,
+        `${t('cacheRate')} ${pct(cacheRateOf(session.buckets))}`,
+        session.peakInput > 0 ? `${t('peakContext')} ${fmtTokens(lang, session.peakInput)}` : null,
+        sSaved ? `${t('cacheSaved')} ${sSaved}` : null,
         `${t('reasoning')} ${fmtInt(lang, session.buckets.reasoning)}`,
-      ].join(' · '),
+      ].filter(Boolean).join(' · '),
     ),
-    ...session.models.map((m) => div(
-      'ts-note',
+    ...session.models.map((m) => h(
+      'div',
+      { key: m.model, className: 'ts-note' },
       h('b', null, m.model),
       ' · ',
       priceKeys.map((k) => `${t(k)} ${fmtInt(lang, m[k])}`).join(' · '),
@@ -698,12 +1159,14 @@ function SessionDetail({ session, lang }) {
 }
 
 const PAGE_SIZE = 15;
-function Sessions({ data, settings, lang, activeSource, onExportCsv, initialQuery, initialModel }) {
+function Sessions({
+  data, settings, lang, activeSource, onExportCsv, initialQuery,
+  modelFilter, onModelFilterChange, activeSessionId, onFocusSession, sectionRef,
+}) {
   const t = (k) => tFor(lang, k);
   const [query, setQuery] = useState(initialQuery || '');
   const [sort, setSort] = useState('total');
   const [filter, setFilter] = useState('allSessions');
-  const [model, setModel] = useState(initialModel || '');
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState(null);
   const [exportState, setExportState] = useState(null); // { csv, filename, rowCount, copied }
@@ -711,12 +1174,9 @@ function Sessions({ data, settings, lang, activeSource, onExportCsv, initialQuer
   useEffect(() => {
     if (initialQuery) setQuery(initialQuery);
   }, [initialQuery]);
-  useEffect(() => {
-    if (initialModel) setModel(initialModel);
-  }, [initialModel]);
 
   const change = (fn) => (value) => { setPage(0); setOpen(null); fn(value); };
-  const selectedModel = data.models.some((m) => m.model === model) ? model : '';
+  const selectedModel = data.models.some((m) => m.model === modelFilter) ? modelFilter : '';
   const activeFilter = !official(settings) && filter === 'notPriced' ? 'allSessions' : filter;
 
   const rows = useMemo(() => {
@@ -734,13 +1194,19 @@ function Sessions({ data, settings, lang, activeSource, onExportCsv, initialQuer
       const costs = new Map(matches.map((s) => [s, costOf(data, settings, s)]));
       return [...matches].sort((a, b) => costs.get(b) - costs.get(a));
     }
+    if (sort === 'cacheRate') {
+      return [...matches].sort((a, b) => cacheRateOf(b.buckets) - cacheRateOf(a.buckets));
+    }
+    if (sort === 'peakInput') {
+      return [...matches].sort((a, b) => (b.peakInput || 0) - (a.peakInput || 0));
+    }
     return [...matches].sort((a, b) => (b[sort] || 0) - (a[sort] || 0));
   }, [data.sessions, data.pricing, settings, query, activeFilter, sort, selectedModel]);
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const shown = rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
-  const clear = () => { setQuery(''); setFilter('allSessions'); setModel(''); setPage(0); setOpen(null); };
+  const clear = () => { setQuery(''); setFilter('allSessions'); onModelFilterChange(''); setPage(0); setOpen(null); };
   const filters = ['allSessions', 'live', ...(official(settings) ? ['notPriced'] : []), 'failed'];
   const pageButton = (text, dest) => button(t(text), () => { setOpen(null); setPage(dest); }, { disabled: dest < 0 || dest >= pages });
   const cell = (content, className) => h('td', { className }, content);
@@ -752,7 +1218,7 @@ function Sessions({ data, settings, lang, activeSource, onExportCsv, initialQuer
         query,
         model: selectedModel,
         filter: activeFilter,
-        sort,
+        sort: ['total', 'cost', 'updatedAt', 'createdAt'].includes(sort) ? sort : 'total',
         lang,
       });
       if (!result?.csv) return;
@@ -784,8 +1250,9 @@ function Sessions({ data, settings, lang, activeSource, onExportCsv, initialQuer
     }
   };
 
-  return div(
-    'ts-card ts-sessions',
+  return h(
+    'div',
+    { ref: sectionRef, className: 'ts-card ts-sessions' },
     div(
       'ts-between',
       heading(`${t('sessionDetail')} · ${fmtInt(lang, rows.length)}`),
@@ -809,7 +1276,7 @@ function Sessions({ data, settings, lang, activeSource, onExportCsv, initialQuer
       h(Select, {
         label: t('modelFilter'),
         value: selectedModel,
-        onChange: change(setModel),
+        onChange: change(onModelFilterChange),
         options: [['', `${t('model')} · ${t('all')}`], ...data.models.map((m) => [m.model, m.model])],
       }),
       h(Select, {
@@ -827,6 +1294,8 @@ function Sessions({ data, settings, lang, activeSource, onExportCsv, initialQuer
           ['cost', t('byCost')],
           ['updatedAt', t('byRecent')],
           ['createdAt', t('byCreated')],
+          ['cacheRate', t('byCache')],
+          ['peakInput', t('byContext')],
         ],
       }),
     ),
@@ -851,30 +1320,41 @@ function Sessions({ data, settings, lang, activeSource, onExportCsv, initialQuer
             shown.map((s) => {
               const share = s.total / (data.totals.total || 1);
               const expanded = open === s.id;
+              const isActive = s.id === activeSessionId;
               const badge = activeSource === 'all' && s.source ? SOURCE_BADGES[s.source] || s.source : null;
               return h(
                 React.Fragment,
                 { key: s.id },
                 h(
                   'tr',
-                  null,
+                  { className: isActive ? 'ts-row-active' : undefined },
                   cell(
-                    button(
-                      div(
-                        'ts-truncate',
-                        (expanded ? '− ' : '+ ') + (s.title || s.id),
+                    div(
+                      'ts-title-cell',
+                      button(
                         div(
-                          'ts-note ts-truncate',
-                          badge ? span('ts-badge', badge) : null,
-                          badge ? ' ' : '',
-                          s.id.slice(0, 18),
-                          s.live ? ` · ${t('live')}` : '',
-                          s.seeded ? ' · seed' : '',
-                          s.error ? span('ts-error', ` · ${t('failed')}`) : null,
+                          'ts-truncate',
+                          (expanded ? '− ' : '+ ') + (s.title || s.id),
+                          div(
+                            'ts-note ts-truncate',
+                            badge ? span('ts-badge', badge) : null,
+                            badge ? ' ' : '',
+                            s.id.slice(0, 18),
+                            isActive ? span('ts-pill ts-pill-inline', t('currentBadge')) : null,
+                            s.live ? ` · ${t('live')}` : '',
+                            s.seeded ? ' · seed' : '',
+                            s.error ? span('ts-error', ` · ${t('failed')}`) : null,
+                          ),
                         ),
+                        () => setOpen(expanded ? null : s.id),
+                        { className: 'ts-link', 'aria-expanded': expanded, title: s.title ?? s.id },
                       ),
-                      () => setOpen(expanded ? null : s.id),
-                      { className: 'ts-link', 'aria-expanded': expanded, title: s.title ?? s.id },
+                      onFocusSession && !isActive
+                        ? button(t('inspectSession'), () => onFocusSession(s.id), {
+                          className: 'ts-focus-btn',
+                          'aria-label': `${t('inspectSession')} ${s.title || s.id}`,
+                        })
+                        : null,
                     ),
                   ),
                   cell(h('div', { className: 'ts-truncate', title: s.mainModel }, s.mainModel), 'ts-muted'),
@@ -890,7 +1370,7 @@ function Sessions({ data, settings, lang, activeSource, onExportCsv, initialQuer
                       : null,
                   )),
                 ),
-                expanded ? h('tr', null, h('td', { colSpan: 7 }, h(SessionDetail, { session: s, lang }))) : null,
+                expanded ? h('tr', null, h('td', { colSpan: 7 }, h(SessionDetail, { data, settings, session: s, lang }))) : null,
               );
             }),
           ),
@@ -956,12 +1436,14 @@ function EnglishRates({ rates }) {
   return div(
     'ts-note',
     'Rates per million tokens. Cache writes use the input rate. DeepSeek peak hours in this snapshot are weekdays 01:00–04:00 and 06:00–10:00 UTC, excluding listed holidays.',
-    ...rates.map((rule) => div(
-      'ts-source',
+    ...rates.map((rule) => h(
+      'div',
+      { key: rule.label, className: 'ts-source' },
       h('b', null, `${rule.label} · ${rule.currency}`),
-      ...rule.periods.map((p, idx) => div(
-        '',
-        h('span', { key: `d-${idx}` }, p.from ? `From ${date(p.from)} ` : '', p.to ? `Before ${date(p.to)}` : ''),
+      ...rule.periods.map((p, idx) => h(
+        'div',
+        { key: idx },
+        h('span', null, p.from ? `From ${date(p.from)} ` : '', p.to ? `Before ${date(p.to)}` : ''),
         p.flat ? div('', prices(p.flat)) : div('', `Peak · ${prices(p.peak)}`, div('', `Off-peak · ${prices(p.offPeak)}`)),
       )),
     )),
@@ -993,9 +1475,10 @@ function Sources({ pricing, lang, onOpenLink }) {
     h('summary', null, `${t('priceSources')} · ${pricing.fetchedAt}`),
     div('ts-note', `${fx.asOf} · USD/CAD ${fx.usdCad} · CNY/CAD ${fx.cnyCad} · `, link(fx.url, fx.source)),
     lang === 'en' && pricing.rates ? h(EnglishRates, { rates: pricing.rates }) : null,
-    ...entries.map((e, idx) => div(
-      'ts-source',
-      h('b', { key: idx }, e.models),
+    ...entries.map((e, idx) => h(
+      'div',
+      { key: idx, className: 'ts-source' },
+      h('b', null, e.models),
       lang === 'zh'
         ? div(
           'ts-note',
@@ -1103,15 +1586,46 @@ function Settings({ draft, setDraft, data, save, lang, saving, onOpenLink }) {
 }
 
 const Usage = React.memo(
-  function Usage({ data, settings, lang, activeSource, onExportCsv, initialRange, initialQuery, initialModel }) {
+  function Usage({
+    data, settings, lang, activeSource, onExportCsv, initialRange, initialQuery, initialModel,
+    activeSession, sessionMode, onUnpin, onInspectLatest, flipped, onFlip, onFocusSession, flipTriggerRef,
+  }) {
+    const [modelFilter, setModelFilter] = useState(initialModel || '');
+    const sessionsRef = useRef(null);
+
+    useEffect(() => {
+      if (initialModel) setModelFilter(initialModel);
+    }, [initialModel]);
+
+    useEffect(() => {
+      setModelFilter('');
+    }, [activeSource]);
+
+    const jumpModel = (model) => {
+      setModelFilter(model);
+      sessionsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    };
+
     return h(
       React.Fragment,
       null,
-      h(Summary, { data, settings, lang }),
+      h(Summary, {
+        data,
+        settings,
+        lang,
+        activeSource,
+        activeSession,
+        sessionMode,
+        onUnpin,
+        onInspectLatest,
+        flipped,
+        onFlip,
+        flipTriggerRef,
+      }),
       div(
         'ts-analysis',
         h(Trend, { data, settings, lang, initialRange }),
-        h(ModelList, { data, settings, lang }),
+        h(ModelList, { data, settings, lang, onFilterModel: jumpModel }),
       ),
       h(Sessions, {
         key: activeSource,
@@ -1121,7 +1635,11 @@ const Usage = React.memo(
         activeSource,
         onExportCsv,
         initialQuery,
-        initialModel,
+        modelFilter,
+        onModelFilterChange: setModelFilter,
+        activeSessionId: activeSession?.id ?? null,
+        onFocusSession,
+        sectionRef: sessionsRef,
       }),
     );
   },
@@ -1133,6 +1651,9 @@ const Usage = React.memo(
     && before.initialRange === after.initialRange
     && before.initialQuery === after.initialQuery
     && before.initialModel === after.initialModel
+    && before.activeSession === after.activeSession
+    && before.sessionMode === after.sessionMode
+    && before.flipped === after.flipped
   ),
 );
 
@@ -1140,7 +1661,10 @@ function TokenStatsApp({ app }) {
   const [hostReady, setHostReady] = useState(false);
   const [theme, setTheme] = useState('light');
   const [lang, setLang] = useState('zh');
-  const [initialArgs, setInitialArgs] = useState({ range: '', query: '', model: '' });
+  const [initialArgs, setInitialArgs] = useState({ range: '', query: '', model: '', sessionId: '' });
+  const [hostSessionId, setHostSessionId] = useState('');
+  const [pinnedId, setPinnedId] = useState(null);
+  const [flippedForId, setFlippedForId] = useState(null);
   const [data, setData] = useState(null);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [refreshMs, setRefreshMs] = useState(15000);
@@ -1148,7 +1672,10 @@ function TokenStatsApp({ app }) {
   const [draft, setDraft] = useState(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
 
+  const rootRef = useRef(null);
+  const flipTriggerRef = useRef(null);
   const editButton = useRef(null);
   const dataRef = useRef(null);
   const source = data?.activeSource;
@@ -1218,6 +1745,8 @@ function TokenStatsApp({ app }) {
       if (typeof ctx.locale === 'string') {
         setLang(ctx.locale.toLowerCase().startsWith('en') ? 'en' : 'zh');
       }
+      const cid = extractHostSessionId(ctx);
+      if (cid) setHostSessionId(cid);
     };
 
     app.ontoolinput = ({ arguments: args }) => {
@@ -1227,6 +1756,7 @@ function TokenStatsApp({ app }) {
         range: args.range || prev.range,
         query: args.query || prev.query,
         model: args.model || prev.model,
+        sessionId: args.sessionId || prev.sessionId,
       }));
     };
 
@@ -1238,6 +1768,7 @@ function TokenStatsApp({ app }) {
         range: sc.initialRange || prev.range,
         query: sc.initialQuery || prev.query,
         model: sc.initialModel || prev.model,
+        sessionId: sc.initialSessionId || prev.sessionId,
       }));
       fetchStats({ targetSource: sc.initialSource || sourceRef.current, force: false });
     };
@@ -1282,12 +1813,101 @@ function TokenStatsApp({ app }) {
     return () => clearTimeout(id);
   }, [saved]);
 
+  useEffect(() => {
+    if (!copied) return undefined;
+    const id = setTimeout(() => setCopied(false), 2500);
+    return () => clearTimeout(id);
+  }, [copied]);
+
+  // Resolve active session for the 3D flip card:
+  // 1. User-pinned session (clicked Focus on a row)
+  // 2. Explicit sessionId from open_token_stats or hostContext
+  // 3. Most recently active `live` session in single-source views (e.g. active Antigravity/WorkBuddy chat)
+  const explicitSessionId = initialArgs.sessionId || hostSessionId;
+  const { activeSession, sessionMode } = useMemo(() => {
+    const list = data?.sessions ?? [];
+    if (!list.length) return { activeSession: null, sessionMode: null };
+    if (pinnedId) {
+      const hit = list.find((s) => s.id === pinnedId);
+      if (hit) return { activeSession: hit, sessionMode: 'pinned' };
+    }
+    if (explicitSessionId) {
+      const hit = list.find((s) => s.id === explicitSessionId || s.id.endsWith(`:${explicitSessionId}`));
+      if (hit) return { activeSession: hit, sessionMode: 'host' };
+    }
+    if (source && source !== 'all') {
+      let latestLive = null;
+      for (const s of list) {
+        if (s.live && (!latestLive || (s.updatedAt || 0) > (latestLive.updatedAt || 0))) {
+          latestLive = s;
+        }
+      }
+      if (latestLive) return { activeSession: latestLive, sessionMode: 'live' };
+    }
+    return { activeSession: null, sessionMode: null };
+  }, [data?.sessions, pinnedId, explicitSessionId, source]);
+
+  const activeId = activeSession?.id ?? null;
+  const flipped = activeId !== null && flippedForId === activeId;
+  useEffect(() => {
+    if (flippedForId !== null && flippedForId !== activeId) setFlippedForId(null);
+  }, [activeId, flippedForId]);
+  const setFlipped = (next) => setFlippedForId((prev) => {
+    const current = activeId !== null && prev === activeId;
+    const want = typeof next === 'function' ? next(current) : next;
+    return want ? activeId : null;
+  });
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+      if ((e.key === 'f' || e.key === 'F') && activeId) {
+        e.preventDefault();
+        if (flipTriggerRef.current) flipTriggerRef.current();
+        else setFlippedForId((prev) => (prev === activeId ? null : activeId));
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        fetchStats({ targetSource: sourceRef.current, force: true });
+      }
+    };
+    const el = rootRef.current;
+    el?.addEventListener('keydown', onKey);
+    return () => el?.removeEventListener('keydown', onKey);
+  }, [activeId]);
+
   const t = (k) => tFor(lang, k);
   const indexing = data?.indexing;
   const busy = indexing && !indexing.done && !indexing.error;
 
   const switchSource = (nextSource) => {
+    setPinnedId(null);
+    setFlipped(false);
     fetchStats({ targetSource: nextSource });
+  };
+
+  const focusSession = (id) => {
+    setPinnedId(id);
+    setFlipped(false);
+    rootRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
+  };
+
+  const inspectLatest = () => {
+    const list = data?.sessions ?? [];
+    if (!list.length) return;
+    const latest = list.reduce((best, s) => ((s.updatedAt || 0) > (best.updatedAt || 0) ? s : best), list[0]);
+    focusSession(latest.id);
+  };
+
+  const copySummaryAction = async () => {
+    if (!data) return;
+    try {
+      await navigator.clipboard.writeText(buildMarkdownSummary(data, draft ?? settings, lang, activeSession));
+      setCopied(true);
+    } catch {
+      // Ignore clipboard failure in restricted iframes.
+    }
   };
 
   const toggleSettings = () => {
@@ -1331,7 +1951,7 @@ function TokenStatsApp({ app }) {
   const sourcesList = data?.sources || [];
   const isWorkBuddy = WORKBUDDY_SOURCES.includes(source);
   const showWorkBuddyCosts = isWorkBuddy || (source === 'all'
-    && sourcesList.some(s => WORKBUDDY_SOURCES.includes(s.id) && s.sessions > 0));
+    && sourcesList.some((s) => WORKBUDDY_SOURCES.includes(s.id) && s.sessions > 0));
   const sourceShort = (s) => {
     if (s.id === 'all' || WORKBUDDY_SOURCES.includes(s.id)) return t(s.id);
     if (s.id === 'dsh') return 'DeepSeek';
@@ -1339,8 +1959,9 @@ function TokenStatsApp({ app }) {
     return s.label;
   };
 
-  return div(
-    `ts-root${theme === 'dark' ? ' ts-dark' : ''}`,
+  return h(
+    'div',
+    { ref: rootRef, className: `ts-root${theme === 'dark' ? ' ts-dark' : ''}` },
     h(
       'div',
       { className: 'ts-content', lang, 'data-theme': theme },
@@ -1351,6 +1972,7 @@ function TokenStatsApp({ app }) {
           h('h1', null, t('panel')),
           data ? span('ts-note', `${t('updatedAt')} ${fmtDate(data.generatedAt, true)}`) : null,
           saved ? h('span', { className: 'ts-ok', role: 'status' }, t('saved')) : null,
+          copied ? h('span', { className: 'ts-ok', role: 'status' }, t('copied')) : null,
         ),
         div(
           'ts-row ts-header-actions',
@@ -1379,6 +2001,7 @@ function TokenStatsApp({ app }) {
               onChange: (value) => setRefreshMs(Number(value)),
             }),
           ),
+          data ? button(copied ? t('copied') : t('copySummary'), copySummaryAction) : null,
           button(error ? t('retry') : t('refresh'), () => fetchStats({ targetSource: source, force: true })),
           data ? button(t('settings'), toggleSettings, { ref: editButton, 'aria-expanded': !!draft }) : null,
         ),
@@ -1419,6 +2042,14 @@ function TokenStatsApp({ app }) {
             initialRange: initialArgs.range,
             initialQuery: initialArgs.query,
             initialModel: initialArgs.model,
+            activeSession,
+            sessionMode,
+            onUnpin: () => setPinnedId(null),
+            onInspectLatest: inspectLatest,
+            flipped,
+            onFlip: setFlipped,
+            onFocusSession: focusSession,
+            flipTriggerRef,
           }),
           h(System, { cpu: data.cpu, gpu: data.gpu, lang }),
           div(
@@ -1444,6 +2075,7 @@ const STYLES = `
   --ts-brand: var(--color-text-info, #2864cc);
   --ts-error: var(--color-text-danger, #bb303b);
   --ts-warn: color-mix(in srgb, var(--ts-fg) 56%, #d88c17);
+  --ts-pos: color-mix(in srgb, var(--ts-fg) 42%, #0e8a78);
   --ts-teal: #169c8a;
   --ts-gold: #dc9d35;
   --ts-purple: #9470d6;
@@ -1469,6 +2101,7 @@ const STYLES = `
   --ts-muted: var(--color-text-secondary, #a7b7cb);
   --ts-brand: var(--color-text-info, #70abff);
   --ts-error: var(--color-text-danger, #ff929c);
+  --ts-pos: color-mix(in srgb, var(--ts-fg) 42%, #2dd4bf);
 }
 .ts-root, .ts-root * { box-sizing: border-box; }
 .ts-root :is(h1,h2,p) { margin: 0; color: inherit; line-height: 1.4; }
@@ -1499,10 +2132,12 @@ const STYLES = `
 .ts-nowrap { flex-wrap: nowrap; }
 .ts-muted, .ts-note, .ts-label { color: var(--ts-muted); }
 .ts-note, .ts-label { font-size: 12px; font-weight: 400; }
+.ts-note-sm { font-size: 12px; margin-top: 2px; }
 .ts-label { display: block; }
 .ts-error { color: var(--ts-error); }
 .ts-warn { color: var(--ts-warn); font-size: 12px; }
-.ts-ok { color: var(--ts-teal); font-size: 12px; font-weight: 600; }
+.ts-pos { color: var(--ts-pos); font-weight: 550; }
+.ts-ok { color: var(--ts-pos); font-size: 12px; font-weight: 600; }
 .ts-badge {
   display: inline-block; font-size: 10px; font-weight: 650; line-height: 1.4;
   padding: 0 5px; border-radius: 4px; background: var(--ts-soft);
@@ -1511,11 +2146,45 @@ const STYLES = `
 .ts-truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ts-footer { text-align: center; overflow-wrap: anywhere; }
 .ts-overview, .ts-analysis { display: grid; grid-template-columns: minmax(0, 1.82fr) minmax(300px, 1fr); gap: 16px; }
-.ts-large, .ts-spend strong { font-size: clamp(24px,3cqi,36px); font-weight: 680; letter-spacing: -.035em; line-height: 1.25; }
-.ts-large, .ts-spend { margin: 8px 0 12px; }
+.ts-large, .ts-large-back, .ts-spend strong { font-size: clamp(24px,3cqi,36px); font-weight: 680; letter-spacing: -.035em; line-height: 1.25; }
+.ts-large, .ts-large-back, .ts-spend { margin: 8px 0 12px; }
 .ts-spend strong { font-size: clamp(22px,2.5cqi,31px); }
 .ts-spend .ts-label { display: inline; font-size: 14px; }
 .ts-totals { display: flex; flex-direction: column; }
+.ts-flip-stage { perspective: 2200px; min-width: 0; display: grid; }
+.ts-flip-card { display: grid; min-width: 0; transform-style: preserve-3d; transition: transform .52s cubic-bezier(.22,1,.36,1); }
+.ts-flip-card.ts-flipped { transform: rotateY(180deg); }
+.ts-flip-face { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; cursor: pointer; transition: border-color .2s ease, box-shadow .2s ease; }
+.ts-flip-face:hover { border-color: color-mix(in srgb, var(--ts-brand) 48%, var(--ts-line)); box-shadow: 0 4px 18px -6px color-mix(in srgb, var(--ts-brand) 16%, transparent); }
+.ts-flip-back { transform: rotateY(180deg); }
+.ts-session-hero { border-color: color-mix(in srgb, var(--ts-teal) 36%, var(--ts-line)); }
+.ts-card-head { gap: 8px; margin-bottom: 2px; }
+.ts-head-right { gap: 6px; justify-content: flex-end; }
+.ts-session-heading { gap: 7px; }
+.ts-session-sub { gap: 8px; margin-top: 4px; }
+.ts-session-title { font-size: 13px; font-weight: 560; color: var(--ts-fg); flex: 1 1 140px; }
+.ts-session-empty { padding: 10px 0 14px; }
+.ts-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ts-teal); flex-shrink: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ts-teal) 24%, transparent); animation: ts-pulse 2.2s ease-in-out infinite; }
+@keyframes ts-pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .6; transform: scale(.86); } }
+.ts-root .ts-flip-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; min-height: 26px; font-size: 11px; font-weight: 600; border-radius: 999px; background: var(--ts-soft); border: 1px solid var(--ts-line); color: var(--ts-fg); }
+.ts-root .ts-flip-btn:hover:not(:disabled) { border-color: var(--ts-brand); color: var(--ts-brand); }
+.ts-flip-ico { flex-shrink: 0; transition: transform .3s ease; }
+.ts-root .ts-flip-btn:hover .ts-flip-ico { transform: rotate(90deg); }
+.ts-root .ts-ghost-btn { padding: 2px 8px; min-height: 24px; font-size: 11px; background: transparent; border: 1px solid var(--ts-line); color: var(--ts-muted); border-radius: 6px; }
+.ts-root .ts-ghost-btn:hover:not(:disabled) { color: var(--ts-fg); border-color: var(--ts-brand); }
+.ts-pill { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; line-height: 1.4; padding: 1px 7px; border-radius: 999px; background: var(--ts-soft); border: 1px solid var(--ts-line); color: var(--ts-fg); white-space: nowrap; }
+.ts-pill-pos, .ts-pill-live { color: var(--ts-pos); border-color: color-mix(in srgb, var(--ts-teal) 35%, var(--ts-line)); background: color-mix(in srgb, var(--ts-teal) 10%, var(--ts-surface)); }
+.ts-pill-warn { color: var(--ts-warn); border-color: color-mix(in srgb, var(--ts-gold) 45%, var(--ts-line)); }
+.ts-pill-err { color: var(--ts-error); border-color: color-mix(in srgb, var(--ts-error) 45%, var(--ts-line)); }
+.ts-pill-inline { margin-left: 5px; padding: 0 5px; font-size: 10px; }
+.ts-card-foot { margin-top: 8px; align-items: flex-start; }
+.ts-flip-hint { font-size: 11px; color: var(--ts-muted); margin-left: auto; padding-top: 2px; }
+.ts-session-breakdown { display: grid; gap: 5px; margin-top: 6px; }
+.ts-session-model-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 3px 0; border-top: 1px solid var(--ts-line); font-size: 12px; }
+.ts-metric-val { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.ts-delta { font-size: 11px; font-weight: 600; padding: 0 5px; border-radius: 4px; background: var(--ts-soft); color: var(--ts-muted); }
+.ts-delta-up { color: var(--ts-warn); }
+.ts-delta-down { color: var(--ts-pos); }
 .ts-stack, .ts-meter { height: 6px; border-radius: 4px; overflow: hidden; background: var(--ts-soft); display: flex; }
 .ts-stack { height: 9px; margin-bottom: 12px; flex-shrink: 0; }
 .ts-stack i + i { box-shadow: inset 1px 0 var(--ts-surface); }
@@ -1528,7 +2197,7 @@ const STYLES = `
 .ts-metric strong, .ts-system-stat strong { display: block; font-size: 19px; font-weight: 650; letter-spacing: -.02em; line-height: 1.5; }
 .ts-budget .ts-meter { margin-bottom: 12px; height: 9px; }
 .ts-budget > .ts-between { margin-bottom: 4px; }
-.ts-more { margin-top: 8px; }
+.ts-more { margin-top: 0; }
 .ts-more .ts-row { margin-top: 4px; }
 .ts-divider { border-top: 1px solid var(--ts-line); margin: 12px 0; }
 .ts-toolbar, .ts-controls { margin: 14px 0; }
@@ -1543,11 +2212,12 @@ const STYLES = `
 .ts-axis { flex-direction: column; align-items: flex-end; margin: -5px 0; max-width: 88px; }
 .ts-ticks { grid-column: 2; }
 .ts-bars { position: relative; display: flex; cursor: crosshair; border-block: 1px solid var(--ts-line); background: linear-gradient(transparent calc(50% - .5px),var(--ts-line) calc(50% - .5px),var(--ts-line) calc(50% + .5px),transparent calc(50% + .5px)); }
-.ts-bars i { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+.ts-avg-line { position: absolute; left: 0; right: 0; border-top: 1.5px dashed color-mix(in srgb, var(--ts-fg) 38%, transparent); pointer-events: none; z-index: 1; }
+.ts-bars i { flex: 1; display: flex; align-items: flex-end; justify-content: center; position: relative; z-index: 1; }
 .ts-bars i b { width: 69%; max-width: 44px; border-radius: 3px 3px 0 0; opacity: .84; }
 .ts-bars .ts-selected { background: var(--ts-soft); }
 .ts-bars .ts-selected b { opacity: 1; }
-.ts-tip { position: absolute; top: -12px; max-width: min(100%,350px); pointer-events: none; padding: 6px 10px; border-radius: 6px; color: var(--ts-surface); background: var(--ts-fg); font-size: 12px; z-index: 2; }
+.ts-tip { position: absolute; top: -12px; max-width: min(100%,380px); pointer-events: none; padding: 6px 10px; border-radius: 6px; color: var(--ts-surface); background: var(--ts-fg); font-size: 12px; z-index: 3; }
 .ts-list { max-height: 300px; overflow-y: auto; margin: 10px -4px -4px; padding: 0 4px 4px; }
 .ts-models summary { display: block; list-style: none; padding: 7px 0; font-size: 12px; }
 .ts-models summary:hover b { text-decoration: underline; }
@@ -1557,6 +2227,7 @@ const STYLES = `
 .ts-models .ts-meter { margin-block: 6px; }
 .ts-models .ts-nowrap span { white-space: nowrap; }
 .ts-models details[open] { padding-bottom: 8px; }
+.ts-model-act { margin-top: 6px; }
 .ts-right { text-align: right; }
 .ts-controls input[type=search] { flex: 1 1 190px; max-width: 420px; }
 .ts-controls select { text-overflow: ellipsis; max-width: min(100%, 220px); }
@@ -1566,10 +2237,14 @@ const STYLES = `
 .ts-root th { color: var(--ts-muted); background: var(--ts-soft); }
 .ts-root :is(td,th):nth-child(-n+3) { text-align: left; }
 .ts-root td:nth-child(2) .ts-truncate { max-width: min(24cqi,240px); }
-.ts-root .ts-link { padding: 0; background: none; border: none; width: 100%; max-width: min(28cqi,360px); font-size: 13px; text-align: left; }
+.ts-title-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ts-root .ts-link { padding: 0; background: none; border: none; flex: 1 1 auto; max-width: min(26cqi,340px); font-size: 13px; text-align: left; }
 .ts-root .ts-link:hover:not(:disabled) { background: none; text-decoration: underline; }
 .ts-root .ts-link .ts-note { font-size: 11px; }
+.ts-root .ts-focus-btn { padding: 2px 7px; min-height: 24px; font-size: 11px; border-radius: 5px; color: var(--ts-muted); background: transparent; border: 1px solid var(--ts-line); flex-shrink: 0; }
+.ts-root .ts-focus-btn:hover:not(:disabled) { color: var(--ts-brand); border-color: var(--ts-brand); background: var(--ts-soft); }
 .ts-root tbody tr:hover { background: color-mix(in srgb, var(--ts-soft) 65%, transparent); }
+.ts-root tbody tr.ts-row-active { background: color-mix(in srgb, var(--ts-teal) 9%, var(--ts-surface)); }
 .ts-share { display: flex; gap: 8px; align-items: center; justify-content: flex-end; color: var(--ts-muted); }
 .ts-share .ts-meter { width: 56px; }
 .ts-detail { white-space: normal; display: grid; gap: 6px; max-width: 85cqi; }
@@ -1588,6 +2263,10 @@ const STYLES = `
 .ts-gpu { display: grid; gap: 8px; margin: 0 0 12px; }
 .ts-status { padding: 12px; border-radius: 8px; background: var(--ts-surface); border: 1px solid var(--ts-line); overflow-wrap: anywhere; }
 .ts-status .ts-meter { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .ts-flip-card, .ts-flip-face, .ts-flip-ico { transition: none; }
+  .ts-live-dot { animation: none; }
+}
 @container tokenstats (max-width: 990px) {
   .ts-content { padding: 16px; gap: 12px; }
   .ts-overview, .ts-analysis { grid-template-columns: minmax(0,1.6fr) minmax(260px,1fr); gap: 12px; }
@@ -1623,6 +2302,9 @@ const STYLES = `
   .ts-root :is(button,select) { padding-inline: 7px; }
   .ts-root :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(6)) { display: none; }
   .ts-root .ts-link { max-width: 34cqi; font-size: 12px; }
+  .ts-root .ts-focus-btn { display: none; }
+  .ts-flip-hint { display: none; }
+  .ts-head-right { justify-content: flex-start; }
   .ts-root :is(th,td) { padding-inline: 4px; }
   .ts-root table { font-size: 11px; }
 }
@@ -1632,6 +2314,6 @@ const styleEl = document.createElement('style');
 styleEl.textContent = STYLES;
 document.head.appendChild(styleEl);
 
-const app = new App({ name: 'Token Stats', version: '1.9.0' }, {});
+const app = new App({ name: 'Token Stats', version: '2.0.0' }, {});
 const rootEl = document.getElementById('root');
 createRoot(rootEl).render(React.createElement(TokenStatsApp, { app }));

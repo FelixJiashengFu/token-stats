@@ -1,6 +1,6 @@
 {
   "name": "@jiashengfu/token-stats",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "type": "module",
   "description": "A bilingual DeepSeek Harness dashboard for token usage, model costs, monthly budgets, CSV exports and system monitoring.",
   "scripts": {

@@ -4,7 +4,7 @@
 
 **[npm 包](https://www.npmjs.com/package/@jiashengfu/token-stats)** · **[下载 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)** · **[返回项目介绍](README.md)**
 
-**安装 Harness 仓库版 1.9.0** 可直接[下载 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)，然后按下文第 1 至 4 步安装。源码包内已有客户端，无需执行 npm 构建。npm 渠道以注册表中实际发布的版本为准。
+**安装 Harness 仓库版 2.0.0** 可直接[下载 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)，然后按下文第 1 至 4 步安装。源码包内已有客户端，无需执行 npm 构建。npm 渠道以注册表中实际发布的版本为准。
 
 ## 通过 npm 安装已发布版
 
@@ -78,8 +78,8 @@ git clone https://github.com/FelixJiashengFu/token-stats.git
 
 安装完成后刷新页面：Windows 按 `Ctrl+R`，macOS 按 `Cmd+R`。
 
-- **左侧栏 → Token 统计：** 完整面板，查看趋势、模型分布、会话明细与设置。
-- **右侧栏 → Token 统计：** 紧凑面板，在当前对话旁随时查看用量。
+- **左侧栏 → Token 统计：** 完整面板，查看当前会话翻转卡、趋势（含缓存率与均值参考线）、模型分布、会话明细与设置。
+- **右侧栏 → Token 统计：** 紧凑面板，在当前对话旁默认直接显示本会话 Token 统计，点击卡片（或按 `F`）即可 3D 翻转查看总 Token。
 
 首次打开会索引已有历史会话，界面有进度提示。会话越多、日志越大，等待时间可能越长；完成后会增量更新。
 

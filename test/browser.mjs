@@ -80,6 +80,20 @@ async function mount(language, width, dark, surface = 'main') {
   await page.evaluate(({ language, surface }) => {
     const components = {};
     const cleanup = [];
+    const sessionSubs = new Set();
+    let mainSessionId = null;
+    const sessionsService = {
+      list: {
+        getSnapshot() {
+          return { byId: mainSessionId ? { [mainSessionId]: { id: mainSessionId, retainedBy: { mainView: 1 } } } : {} };
+        },
+        subscribe(fn) { sessionSubs.add(fn); return () => sessionSubs.delete(fn); },
+      },
+    };
+    window.setMainSession = id => {
+      mainSessionId = id;
+      for (const fn of sessionSubs) fn();
+    };
     window.__ModuleLoader__ = {
       load(module) {
         const plugin = module.factory(name => { if (name === 'react') return window.React; });
@@ -92,12 +106,13 @@ async function mount(language, width, dark, surface = 'main') {
           get(name) {
             if (name === 'betterSidebar') return { registerTab(tab) { components.sidebar = tab.component; return () => {}; } };
             if (name === 'layout') return { selectPanel(id) { window.selected = id; } };
+            if (name === 'sessions') return sessionsService;
           },
           effect(fn) { cleanup.push(fn()); },
           on() {},
         });
         const root = ReactDOM.createRoot(document.querySelector('main'));
-        window.renderSurface = key => root.render(React.createElement(components[key]));
+        window.renderSurface = (key, props) => root.render(React.createElement(components[key], props));
         window.unmount = () => { root.unmount(); cleanup.forEach(fn => fn?.()); };
         window.renderSurface(surface);
       },
@@ -124,7 +139,43 @@ try {
   const click = (name, scope) => btn(name, scope).click();
   if (shots) await page.screenshot({ path: shots + '/dashboard.png' });
   await page.getByLabel('自动刷新').selectOption('0');
-  await audit(page, 'dark');
+  await audit(page, 'dark-session-front');
+  // Active live session (session-001) is shown by default on front face; click flips to Total tokens
+  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 0);
+  const sessionTotal = await page.locator('.ts-large').innerText();
+  // Opening details inside the card must NOT flip the card
+  await page.locator('.ts-flip-front summary').click();
+  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 0);
+  await page.locator('.ts-flip-front summary').click();
+  // Clicking the flip button rotates to the Total tokens back face
+  await click('总 Token');
+  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 1);
+  const allTotal = await page.locator('.ts-large').innerText();
+  assert.notEqual(allTotal, sessionTotal);
+  if (shots) {
+    await page.waitForTimeout(560);
+    await page.screenshot({ path: shots + '/dashboard-total.png' });
+  }
+  await audit(page, 'dark-total-back');
+  // Clicking back flips to the session face
+  await click('当前会话');
+  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 0);
+  assert.equal(await page.locator('.ts-large').innerText(), sessionTotal);
+  // Keyboard shortcut F flips smoothly
+  await page.locator('.ts-flip-front .ts-flip-btn').focus();
+  await page.keyboard.press('f');
+  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 1);
+  await page.keyboard.press('f');
+  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 0);
+  // Host switching mainView session updates hero card and resets flip state
+  await click('总 Token');
+  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 1);
+  await page.evaluate(() => window.setMainSession('session-002'));
+  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 0);
+  assert.match(await page.locator('.ts-session-title').innerText(), /2/);
+  await page.evaluate(() => window.setMainSession(null));
+  await page.waitForFunction(expected => document.querySelector('.ts-large')?.innerText === expected, sessionTotal);
+
   await click('刷新');
   await page.waitForFunction(() => performance.getEntriesByType('resource')
     .filter(e => e.name.endsWith('/token-stats/v1/stats')).length >= 2);
@@ -146,24 +197,39 @@ try {
   await click('全部');
   assert.equal(await page.getByText('按月汇总').count(), 1);
   await click('估算成本');
+  await click('缓存率');
+  assert.match(await page.locator('.ts-range-summary strong').innerText(), /%/);
+  await click('Token');
   await click('显示全部 (6)');
   await page.locator('.ts-models summary').first().click();
   await page.locator('.ts-models details[open]').waitFor();
+  await page.locator('.ts-models details[open]').getByRole('button', { name: '查看相关会话' }).click();
+  assert.notEqual(await page.getByLabel('按模型筛选').inputValue(), '');
+  await page.getByLabel('按模型筛选').selectOption('');
   await click('收起');
   const rows = page.locator('tbody tr');
   assert.equal(await rows.count(), 15);
+  // Focus a non-active session from the table onto the hero flip card, then unpin
+  const focusBtn = page.locator('.ts-focus-btn').first();
+  await focusBtn.click();
+  assert.match(await page.locator('.ts-flip-front h2').innerText(), /已选会话/);
+  await click('回到当前');
+  assert.match(await page.locator('.ts-flip-front h2').innerText(), /当前会话/);
   await click('下一页');
   assert.match(await page.locator('.ts-pages').innerText(), /2 \/ 5/);
   const search = page.getByRole('searchbox');
   await search.fill('secondary');
   assert.equal(await rows.count(), 1);
-  await rows.first().getByRole('button').click();
+  await rows.first().getByRole('button').first().click();
   assert.match(await page.locator('.ts-detail').innerText(), /test\/secondary/);
   await search.fill('not-a-real-session');
   await click('清除筛选');
   await page.getByLabel('筛选会话', { exact: true }).selectOption('live');
   assert.equal(await rows.count(), 1);
   await page.getByLabel('筛选会话', { exact: true }).selectOption('allSessions');
+  await page.getByLabel('排序', { exact: true }).selectOption('peakInput');
+  await page.getByLabel('排序', { exact: true }).selectOption('cacheRate');
+  await page.getByLabel('排序', { exact: true }).selectOption('total');
   const dl = page.waitForEvent('download');
   await click('导出 CSV');
   const file = await dl;
@@ -198,13 +264,18 @@ try {
   online = true;
   await click('重试');
   await page.getByRole('alert').waitFor({ state: 'detached' });
-  await page.evaluate(() => window.renderSurface('sidebar'));
+  await page.evaluate(() => window.renderSurface('sidebar', { sessionId: 'session-001' }));
   await page.setViewportSize({ width: 320, height: 920 });
   await btn('打开完整面板').waitFor();
   await click('打开完整面板');
   assert.equal(await page.evaluate(() => window.selected), 'token-stats');
+  // Sidebar also defaults to session front and flips to Total tokens
+  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 0);
   if (shots) await page.screenshot({ path: shots + '/sidebar.png' });
-  await audit(page, 'sidebar');
+  await audit(page, 'sidebar-front');
+  await click('总 Token');
+  assert.equal(await page.locator('.ts-flip-card.ts-flipped').count(), 1);
+  await audit(page, 'sidebar-back');
   await page.evaluate(() => window.unmount());
   assert.equal(await page.locator('style[data-plugin]').count(), 0);
   await page.close();
@@ -240,7 +311,7 @@ try {
   await audit(en, 'empty');
   records.push(...initial);
   assert.deepEqual(errors, []);
-  console.log('Browser checks passed: conditional refresh, updates, keyboard, sparse ranges, search, pagination, override, CSV, offline, sidebar, empty, WCAG, 320–1440px.');
+  console.log('Browser checks passed: 3D flip card, host session switch, focus/unpin, cache-rate trend, conditional refresh, updates, keyboard, sparse ranges, search, pagination, override, CSV, offline, sidebar, empty, WCAG, 320–1440px.');
 } finally {
   await browser.close();
   off.forEach(dispose => dispose?.());
