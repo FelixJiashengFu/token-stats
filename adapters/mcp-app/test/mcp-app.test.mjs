@@ -334,13 +334,25 @@ test('MCP App initializes, exposes Antigravity entrypoints, aggregates multi-sou
   assert.equal(reloaded.budget, 120);
   assert.equal(reloaded.source, 'all');
 
-  // 9. Model summary tool
+  // 9. Model summary tool (including explicit sessionId focus)
   const summaryRes = await client2.callTool({
     name: 'get_token_stats_summary',
-    arguments: { source: 'all', days: 30, limit: 5 },
+    arguments: { source: 'all', sessionId: 'agy-conv-1', days: 30, limit: 5 },
   });
   assert.equal(summaryRes.isError, undefined);
   assert.match(summaryRes.content[0].text, /Token Stats/);
+  assert.match(summaryRes.content[0].text, /当前聚焦会话/);
+  assert.equal(summaryRes.structuredContent.focusedSession?.id, 'agy-conv-1');
+  assert.equal(summaryRes.structuredContent.focusedSession?.peakInput, 5000);
+  assert.equal(summaryRes.structuredContent.focusedSession?.lastInput, 700);
+
+  const openFocused = await client2.callTool({
+    name: 'open_token_stats',
+    arguments: { source: 'antigravity', sessionId: 'agy-conv-2' },
+  });
+  assert.equal(openFocused.isError, undefined);
+  assert.equal(openFocused.structuredContent.initialSessionId, 'agy-conv-2');
+  assert.equal(openFocused.structuredContent.summary.focusedSession?.id, 'agy-conv-2');
 });
 
 test('WorkBuddy stdio hosts default to their own edition, isolate other products and save the selected source', async (t) => {

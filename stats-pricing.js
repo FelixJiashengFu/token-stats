@@ -147,35 +147,43 @@ export function currencyFor(modelKey) {
 function priceBuckets(rule, period, timeMs, buckets) {
   if (period.peak !== undefined && period.peak !== null) {
     const p = isDeepSeekPeak(timeMs) ? period.peak : period.offPeak;
-    return (
-      buckets.cacheRead * p.cacheHit +
-      (buckets.input + buckets.cacheWrite) * p.input +
-      buckets.output * p.output
-    ) / 1e6;
+    return {
+      cost: (
+        buckets.cacheRead * p.cacheHit +
+        (buckets.input + buckets.cacheWrite) * p.input +
+        buckets.output * p.output
+      ) / 1e6,
+      saved: (buckets.cacheRead * Math.max(0, p.input - p.cacheHit)) / 1e6,
+    };
   }
   const p = period.flat;
-  return (
-    buckets.input * p.input +
-    buckets.cacheRead * p.cacheRead +
-    buckets.cacheWrite * p.input +
-    buckets.output * p.output
-  ) / 1e6;
+  return {
+    cost: (
+      buckets.input * p.input +
+      buckets.cacheRead * p.cacheRead +
+      buckets.cacheWrite * p.input +
+      buckets.output * p.output
+    ) / 1e6,
+    saved: (buckets.cacheRead * Math.max(0, p.input - p.cacheRead)) / 1e6,
+  };
 }
 
 /**
  * Price one usage sample.
- * @returns {{cny:number, usd:number, cnyProxy:number, usdProxy:number, unpriced:number}}
- *   cny/usd        — cost in the vendor's official price currency
- *                    (CNY for Chinese vendors, USD otherwise)
+ * @returns {{cny:number, usd:number, cnyProxy:number, usdProxy:number, cnySaved:number, usdSaved:number, unpriced:number}}
+ *   cny/usd           — cost in the vendor's official price currency
+ *                       (CNY for Chinese vendors, USD otherwise)
  *   cnyProxy/usdProxy — same, but the request went through a reseller
- *                    proxy, so this is the underlying vendor list price,
- *                    not the proxy's actual (unpublished) charge
- *   unpriced       — total tokens of the sample when no public official
- *                    price exists for the model (cost counted as 0)
+ *                       proxy, so this is the underlying vendor list price,
+ *                       not the proxy's actual (unpublished) charge
+ *   cnySaved/usdSaved — estimated cost saved by prompt caching vs paying the
+ *                       uncached input rate for cacheRead tokens
+ *   unpriced          — total tokens of the sample when no public official
+ *                       price exists for the model (cost counted as 0)
  */
 export function priceSample(modelKey, timeMs, buckets) {
   const total = buckets.input + buckets.cacheRead + buckets.cacheWrite + buckets.output;
-  const empty = { cny: 0, usd: 0, cnyProxy: 0, usdProxy: 0, unpriced: total };
+  const empty = { cny: 0, usd: 0, cnyProxy: 0, usdProxy: 0, cnySaved: 0, usdSaved: 0, unpriced: total };
   const slash = modelKey.lastIndexOf('/');
   const provider = slash >= 0 ? modelKey.slice(0, slash) : '';
   const model = slash >= 0 ? modelKey.slice(slash + 1) : modelKey;
@@ -183,13 +191,15 @@ export function priceSample(modelKey, timeMs, buckets) {
   if (rule === undefined) return empty;
   const period = rule.periods.find((p) => timeMs >= p.from && (p.to === null || timeMs < p.to));
   if (period === undefined) return empty;
-  const value = priceBuckets(rule, period, timeMs, buckets);
+  const { cost: value, saved } = priceBuckets(rule, period, timeMs, buckets);
   const isProxy = basisFor(modelKey) === 'official-underlying-proxy';
-  const out = { cny: 0, usd: 0, cnyProxy: 0, usdProxy: 0, unpriced: 0 };
+  const out = { cny: 0, usd: 0, cnyProxy: 0, usdProxy: 0, cnySaved: 0, usdSaved: 0, unpriced: 0 };
   if (rule.currency === 'CNY') {
     if (isProxy) out.cnyProxy = value; else out.cny = value;
+    out.cnySaved = saved;
   } else {
     if (isProxy) out.usdProxy = value; else out.usd = value;
+    out.usdSaved = saved;
   }
   return out;
 }

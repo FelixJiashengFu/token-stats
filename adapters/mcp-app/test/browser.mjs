@@ -66,6 +66,14 @@ test('embedded dashboard honors the WorkBuddy host, switches editions, exports, 
   assert.equal(await ui.locator('[role=alert]').count(), 0, JSON.stringify({ calls, errors }));
   assert.match(await active.innerText(), /WorkBuddy 国际版/);
   assert.equal(await total.innerText(), '23,400');
+  // Live session appears on front face by default; clicking flips to Total tokens and back
+  assert.equal(await ui.locator('.ts-flip-card.ts-flipped').count(), 0);
+  assert.match(await ui.locator('.ts-flip-front h2').innerText(), /当前会话/);
+  await ui.getByRole('button', { name: '总 Token', exact: true }).click();
+  assert.equal(await ui.locator('.ts-flip-card.ts-flipped').count(), 1);
+  assert.equal(await total.innerText(), '23,400');
+  await ui.getByRole('button', { name: '当前会话', exact: true }).click();
+  assert.equal(await ui.locator('.ts-flip-card.ts-flipped').count(), 0);
   assert.equal(await sources.getByRole('button').count(), 3);
   await sources.getByRole('button', { name: /WorkBuddy 国内版/ }).click();
   await ui.getByText('12,400', { exact: true }).first().waitFor();
@@ -77,6 +85,19 @@ test('embedded dashboard honors the WorkBuddy host, switches editions, exports, 
   await ui.getByText('35,800', { exact: true }).first().waitFor();
   assert.equal(await ui.getByRole('button', { name: '复制 CSV' }).count(), 0);
   assert.deepEqual((await ui.locator('.ts-sessions .ts-badge').allTextContents()).sort(), ['WB CN', 'WB Intl']);
+  // Focus one session from the combined table -> flips hero card into Session mode (23,400), click flips to 35,800, unpin restores combined total
+  await ui.locator('.ts-focus-btn').first().click();
+  assert.match(await ui.locator('.ts-flip-front h2').innerText(), /已选会话/);
+  assert.equal(await total.innerText(), '23,400');
+  await ui.getByRole('button', { name: '总 Token', exact: true }).click();
+  assert.equal(await total.innerText(), '35,800');
+  await ui.getByRole('button', { name: '已选会话', exact: true }).click();
+  await ui.getByRole('button', { name: '回到当前', exact: true }).click();
+  assert.equal(await total.innerText(), '35,800');
+  // Cache-rate trend metric works cleanly
+  await ui.getByRole('button', { name: '缓存率', exact: true }).click();
+  assert.match(await ui.locator('.ts-range-summary strong').innerText(), /%/);
+  await ui.getByRole('button', { name: 'Token', exact: true }).click();
   if (process.env.TS_SCREEN_DIR) await page.screenshot({ path: join(process.env.TS_SCREEN_DIR, 'wb-desktop.png') });
   await ui.getByRole('button', { name: 'EN', exact: true }).click();
   assert.match(await sources.innerText(), /WorkBuddy China/);

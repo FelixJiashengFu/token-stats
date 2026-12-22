@@ -166,8 +166,10 @@ function dashboardRow(s) {
     id: s.id, title: s.title, mainModel: s.mainModel, seeded: s.seeded, live: s.live,
     createdAt: s.createdAt, updatedAt: s.updatedAt, error: s.error,
     turns: s.turns, userMessages: s.userMessages, requests: s.requests,
+    lastInput: s.lastInput, peakInput: s.peakInput,
     buckets: s.buckets, total: s.total, unpriced: s.unpriced,
     cny: s.cny, usd: s.usd, cnyProxy: s.cnyProxy, usdProxy: s.usdProxy,
+    cnySaved: s.cnySaved, usdSaved: s.usdSaved,
     models: s.models.length === 1 ? undefined : s.models,
   };
 }
@@ -325,6 +327,7 @@ class SessionAggregator {
           cnyTotal,
           usdTotal,
           cadTotal: cnyTotal * FX.cnyCad + usdTotal * FX.usdCad,
+          cadSaved: (aggregate.totals.cnySaved ?? 0) * FX.cnyCad + (aggregate.totals.usdSaved ?? 0) * FX.usdCad,
           unpricedModels: aggregate.models
             .filter((m) => m.unpriced > 0)
             .map((m) => ({ model: m.model, tokens: m.unpriced, requests: m.unpricedRequests })),

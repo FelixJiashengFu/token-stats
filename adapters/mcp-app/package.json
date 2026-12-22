@@ -1,6 +1,6 @@
 {
   "name": "@jiashengfu/token-stats-mcp-app",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "description": "Token Stats MCP App (SEP-1865) and local dashboard for WorkBuddy China, WorkBuddy International, Antigravity, DeepSeek Harness and Muse Harness.",
   "private": true,
   "type": "module",
