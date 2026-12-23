@@ -1,7 +1,7 @@
 {
   "name": "token-stats",
   "displayName": "Token Stats · Token 统计",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Session-first 3D flip dashboard for real token usage, context window size, cache savings, model cost estimates, monthly budget pace, CSV exports, and CPU/GPU monitoring across Antigravity, DeepSeek Harness, Muse Harness, WorkBuddy China and WorkBuddy International.",
   "logo": "assets/logo.svg",
   "author": {
@@ -12,8 +12,7 @@
   "repository": "https://github.com/FelixJiashengFu/token-stats",
   "suggestedPrompts": [
     "打开 Token 统计面板，先看当前会话的 Token 消耗、上下文和缓存节省，点一下翻转查看总用量",
-    "汇总我今天和本月在 Antigravity 与 DeepSeek Harness 的 Token 消耗排行",
-    "分别查看 WorkBuddy 国内版和国际版的 Token 用量与缓存命中率",
-    "检查各会话的缓存命中率与峰值上下文，并设置月度预算估算"
+    "查看 Antigravity 本月用量、会话排行、估算成本和预算进度",
+    "对比 Antigravity 桌面端、CLI、DeepSeek Harness 和 WorkBuddy 的用量"
   ]
 }

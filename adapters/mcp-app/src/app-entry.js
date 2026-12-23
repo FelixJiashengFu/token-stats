@@ -4,12 +4,13 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import pkg from '../package.json' with { type: 'json' };
 import {
   App,
   applyDocumentTheme,
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
-import { WORKBUDDY_SOURCES } from './source-catalog.js';
+import { ANTIGRAVITY_SOURCES, WORKBUDDY_SOURCES } from './source-catalog.js';
 
 const h = React.createElement;
 
@@ -58,7 +59,7 @@ const STR = {
     modelFilter: '按模型筛选', rangeLabel: '统计范围', token: 'Token',
     avg: '有用量的会话平均消耗', cpuMemory: 'CPU 与内存',
     limited: '按已计价部分估算', details: '明细',
-    proxyBadge: '代理底层价', langSwitch: 'EN',
+    proxyBadge: 'API 参考价', langSwitch: 'EN',
     // v2.0 strings
     currentSession: '当前会话', focusedSession: '已选会话',
     flipToTotal: '总 Token', flipToSession: '当前会话', flipToFocused: '已选会话',
@@ -76,6 +77,11 @@ const STR = {
     filterByModel: '查看相关会话',
     copySummary: '复制摘要', copied: '已复制',
     inspectLatest: '查看最近会话',
+    recentSession: '最近活跃会话', selectedBadge: '已选', recentBadge: '最近活跃',
+    missingSession: '尚未在这个数据源找到指定会话，现显示总量。会话写入日志后可刷新查看。',
+    noAntigravity: '未找到本地会话日志。请检查桌面端或 CLI 数据源，完成一次对话后刷新。',
+    agyCosts: '费用和缓存节省按模型单价估算，实际套餐和积分扣费请查看 Antigravity。',
+    manualCopy: '浏览器限制了剪贴板访问，请选中下方文本复制。', exportFailed: '导出失败，请重试。',
   },
   en: {
     panel: 'Token Stats', totalTokens: 'Total tokens', sessions: 'Sessions', requests: 'Model requests',
@@ -121,7 +127,7 @@ const STR = {
     modelFilter: 'Filter by model', rangeLabel: 'Time range', token: 'Tokens',
     avg: 'Avg. per session with usage', cpuMemory: 'CPU & memory',
     limited: 'Priced usage only', details: 'Details',
-    proxyBadge: 'proxy underlying', langSwitch: '中文',
+    proxyBadge: 'API reference', langSwitch: '中文',
     // v2.0 strings
     currentSession: 'Current session', focusedSession: 'Focused session',
     flipToTotal: 'Total tokens', flipToSession: 'Current session', flipToFocused: 'Focused session',
@@ -139,11 +145,17 @@ const STR = {
     filterByModel: 'Filter sessions',
     copySummary: 'Copy summary', copied: 'Copied',
     inspectLatest: 'Inspect latest session',
+    recentSession: 'Recently active session', selectedBadge: 'Selected', recentBadge: 'Recent',
+    missingSession: 'The requested session is not in this source yet. Showing totals until the log is available.',
+    noAntigravity: 'No local transcripts found. Check the desktop or CLI source and refresh after a conversation.',
+    agyCosts: 'Model rates estimate usage costs. Antigravity subscription charges and credits may differ.',
+    manualCopy: 'Clipboard access is restricted. Select and copy the text below.', exportFailed: 'Export failed. Try again.',
   },
 };
 
 const SOURCE_BADGES = {
   antigravity: 'AGY',
+  'antigravity-cli': 'AGY CLI',
   dsh: 'DSH',
   muse: 'Muse',
   workbuddy: 'WB CN',
@@ -294,18 +306,30 @@ function fmtDate(ts, timeOnly = false) {
 }
 
 function extractHostSessionId(ctx) {
-  if (!ctx || typeof ctx !== 'object') return '';
+  if (!ctx || typeof ctx !== 'object') return undefined;
   const candidates = [
     ctx.conversationId,
     ctx.sessionId,
     ctx.activeSessionId,
     ctx.context?.conversationId,
     ctx.context?.sessionId,
+    ctx['antigravity.google/conversation_id'],
+    ctx['antigravity.google/root_conversation_id'],
   ];
   for (const val of candidates) {
     if (typeof val === 'string' && val.trim()) return val.trim();
   }
-  return '';
+  // Theme and size updates need not include any conversation fields.
+  return candidates.some((v) => v !== undefined) ? '' : undefined;
+}
+
+function sessionLabel(mode) {
+  return mode === 'pinned' ? 'focusedSession' : mode === 'recent' ? 'recentSession' : 'currentSession';
+}
+
+function includesAntigravity(data) {
+  return ANTIGRAVITY_SOURCES.includes(data.activeSource)
+    || (data.activeSource === 'all' && data.sources.some(s => ANTIGRAVITY_SOURCES.includes(s.id) && s.sessions));
 }
 
 function mergeResponse(prev, next, errorText) {
@@ -475,7 +499,7 @@ function Summary({
             onClick: (e) => { e.stopPropagation(); triggerFlip(false, true); },
           },
           h(FlipIcon),
-          span('', sessionMode === 'pinned' ? t('flipToFocused') : t('flipToSession')),
+          span('', t(sessionLabel(sessionMode))),
         )
         : (data.sessions.length > 0 && onInspectLatest
           ? h(
@@ -562,7 +586,7 @@ function Summary({
       div(
         'ts-row ts-session-heading',
         s.live ? h('span', { className: 'ts-live-dot', 'aria-hidden': true }) : null,
-        heading(sessionMode === 'pinned' ? t('focusedSession') : t('currentSession')),
+        heading(t(sessionLabel(sessionMode))),
         s.live ? span('ts-pill ts-pill-live', t('live')) : null,
         srcBadge ? span('ts-pill', srcBadge) : null,
       ),
@@ -745,6 +769,7 @@ function Budget({ data, settings, lang }) {
         covered.unpricedTokens > 0 ? div('ts-warn', t('unknownCosts')) : null,
       )
       : span('ts-note', t('customPrices')),
+    includesAntigravity(data) ? div('ts-note', t('agyCosts')) : null,
   );
 }
 
@@ -1106,13 +1131,13 @@ function System({ cpu, gpu, lang }) {
   );
 }
 
-function buildMarkdownSummary(data, settings, lang, activeSession) {
+function buildMarkdownSummary(data, settings, lang, activeSession, sessionMode) {
   const t = (k) => tFor(lang, k);
   const { totals, windows, counts } = data;
   const lines = [`### ${t('panel')} (${data.windows.today.day})`];
   if (activeSession) {
     lines.push(
-      `- **${t('currentSession')}**: ${activeSession.title || activeSession.id} — ${fmtInt(lang, activeSession.total)} ${t('tokensUnit')} (${costLabel(data, settings, activeSession, lang)}, ${t('cacheRate')} ${pct(cacheRateOf(activeSession.buckets))})`,
+      `- **${t(sessionLabel(sessionMode))}**: ${activeSession.title || activeSession.id} — ${fmtInt(lang, activeSession.total)} ${t('tokensUnit')} (${costLabel(data, settings, activeSession, lang)}, ${t('cacheRate')} ${pct(cacheRateOf(activeSession.buckets))})`,
     );
   }
   lines.push(
@@ -1122,7 +1147,19 @@ function buildMarkdownSummary(data, settings, lang, activeSession) {
     `- **${t('today')} / ${t('last7d')} / ${t('budget')}**: ${fmtTokens(lang, windows.today.total)} (${costLabel(data, settings, windows.today, lang)}) / ${fmtTokens(lang, windows.last7d.total)} / ${costLabel(data, settings, windows.monthToDate, lang)}`,
   );
   lines.push(`- **${t('sessions')} / ${t('requests')}**: ${fmtInt(lang, counts.sessions)} / ${fmtInt(lang, totals.requests)}`);
+  if (official(settings) && totals.unpriced) lines.push(`- ${t('unpricedPart')} ${fmtInt(lang, totals.unpriced)} · ${t('unknownCosts')}`);
+  if (includesAntigravity(data)) lines.push(t('agyCosts'));
   return lines.join('\n');
+}
+
+function CopyFallback({ text, lang, close }) {
+  return div('ts-status ts-copy',
+    div('ts-between', tFor(lang, 'manualCopy'), button(tFor(lang, 'close'), close)),
+    h('textarea', {
+      readOnly: true, value: text, rows: 5, 'aria-label': tFor(lang, 'manualCopy'),
+      onFocus: (e) => e.target.select(),
+    }),
+  );
 }
 
 function SessionDetail({ data, settings, session, lang }) {
@@ -1161,7 +1198,7 @@ function SessionDetail({ data, settings, session, lang }) {
 const PAGE_SIZE = 15;
 function Sessions({
   data, settings, lang, activeSource, onExportCsv, initialQuery,
-  modelFilter, onModelFilterChange, activeSessionId, onFocusSession, sectionRef,
+  modelFilter, onModelFilterChange, activeSessionId, sessionMode, onFocusSession, sectionRef,
 }) {
   const t = (k) => tFor(lang, k);
   const [query, setQuery] = useState(initialQuery || '');
@@ -1172,8 +1209,8 @@ function Sessions({
   const [exportState, setExportState] = useState(null); // { csv, filename, rowCount, copied }
 
   useEffect(() => {
-    if (initialQuery) setQuery(initialQuery);
-  }, [initialQuery]);
+    setExportState(null);
+  }, [query, filter, modelFilter, sort, lang, data.revision]);
 
   const change = (fn) => (value) => { setPage(0); setOpen(null); fn(value); };
   const selectedModel = data.models.some((m) => m.model === modelFilter) ? modelFilter : '';
@@ -1218,10 +1255,10 @@ function Sessions({
         query,
         model: selectedModel,
         filter: activeFilter,
-        sort: ['total', 'cost', 'updatedAt', 'createdAt'].includes(sort) ? sort : 'total',
+        sort,
         lang,
       });
-      if (!result?.csv) return;
+      if (!result?.csv) throw new Error('No CSV');
       try {
         const link = document.createElement('a');
         const url = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv;charset=utf-8' }));
@@ -1236,7 +1273,7 @@ function Sessions({
       }
       setExportState({ ...result, copied: false });
     } catch {
-      // Ignore transient error.
+      setExportState({ failed: true });
     }
   };
 
@@ -1246,7 +1283,7 @@ function Sessions({
       await navigator.clipboard.writeText(exportState.csv);
       setExportState((prev) => (prev ? { ...prev, copied: true } : prev));
     } catch {
-      // Ignore clipboard failure in restricted iframes.
+      setExportState((prev) => prev ? { ...prev, manual: true } : prev);
     }
   };
 
@@ -1258,12 +1295,14 @@ function Sessions({
       heading(`${t('sessionDetail')} · ${fmtInt(lang, rows.length)}`),
       div(
         'ts-row',
-        exportState
+        exportState?.csv
           ? button(exportState.copied ? t('csvCopied') : t('copyCsv'), copyCsv)
           : null,
         button(t('export'), triggerExport, { disabled: !rows.length }),
       ),
     ),
+    exportState?.failed ? h('div', { role: 'alert' }, t('exportFailed')) : null,
+    exportState?.manual ? h(CopyFallback, { text: exportState.csv, lang, close: () => setExportState(null) }) : null,
     div(
       'ts-controls',
       h('input', {
@@ -1340,7 +1379,7 @@ function Sessions({
                             badge ? span('ts-badge', badge) : null,
                             badge ? ' ' : '',
                             s.id.slice(0, 18),
-                            isActive ? span('ts-pill ts-pill-inline', t('currentBadge')) : null,
+                            isActive ? span('ts-pill ts-pill-inline', t(sessionMode === 'pinned' ? 'selectedBadge' : sessionMode === 'recent' ? 'recentBadge' : 'currentBadge')) : null,
                             s.live ? ` · ${t('live')}` : '',
                             s.seeded ? ' · seed' : '',
                             s.error ? span('ts-error', ` · ${t('failed')}`) : null,
@@ -1503,6 +1542,7 @@ function Settings({ draft, setDraft, data, save, lang, saving, onOpenLink }) {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     if (
       !validNum(draft.budget)
       || (custom && (!draft.currency.trim()
@@ -1518,11 +1558,15 @@ function Settings({ draft, setDraft, data, save, lang, saving, onOpenLink }) {
   };
 
   return h(
-    'form',
+    // MCP Apps can run without allow-forms. Save through the MCP bridge only.
+    'section',
     {
       className: 'ts-card ts-settings',
-      onSubmit: submit,
-      onKeyDown: (e) => { if (e.key === 'Escape') setDraft(null); },
+      'aria-label': t('settings'),
+      onKeyDown: (e) => {
+        if (e.key === 'Escape') setDraft(null);
+        if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.nativeEvent.isComposing) submit(e);
+      },
     },
     div('ts-between', heading(t('settings')), span('ts-note', t('preview'))),
     div(
@@ -1578,7 +1622,7 @@ function Settings({ draft, setDraft, data, save, lang, saving, onOpenLink }) {
     error ? h('div', { role: 'alert', className: 'ts-error' }, error) : null,
     div(
       'ts-row ts-actions',
-      h('button', { type: 'submit', className: 'ts-primary', disabled: saving }, saving ? t('saving') : t('save')),
+      button(saving ? t('saving') : t('save'), submit, { className: 'ts-primary', disabled: saving }),
       button(t('close'), () => setDraft(null)),
       button(t('reset'), () => setDraft({ ...DEFAULT_SETTINGS, source: draft.source, refreshMs: draft.refreshMs })),
     ),
@@ -1592,14 +1636,6 @@ const Usage = React.memo(
   }) {
     const [modelFilter, setModelFilter] = useState(initialModel || '');
     const sessionsRef = useRef(null);
-
-    useEffect(() => {
-      if (initialModel) setModelFilter(initialModel);
-    }, [initialModel]);
-
-    useEffect(() => {
-      setModelFilter('');
-    }, [activeSource]);
 
     const jumpModel = (model) => {
       setModelFilter(model);
@@ -1638,6 +1674,7 @@ const Usage = React.memo(
         modelFilter,
         onModelFilterChange: setModelFilter,
         activeSessionId: activeSession?.id ?? null,
+        sessionMode,
         onFocusSession,
         sectionRef: sessionsRef,
       }),
@@ -1661,7 +1698,7 @@ function TokenStatsApp({ app }) {
   const [hostReady, setHostReady] = useState(false);
   const [theme, setTheme] = useState('light');
   const [lang, setLang] = useState('zh');
-  const [initialArgs, setInitialArgs] = useState({ range: '', query: '', model: '', sessionId: '' });
+  const [initialArgs, setInitialArgs] = useState({ launch: 0 });
   const [hostSessionId, setHostSessionId] = useState('');
   const [pinnedId, setPinnedId] = useState(null);
   const [flippedForId, setFlippedForId] = useState(null);
@@ -1673,6 +1710,7 @@ function TokenStatsApp({ app }) {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyText, setCopyText] = useState('');
 
   const rootRef = useRef(null);
   const flipTriggerRef = useRef(null);
@@ -1680,10 +1718,22 @@ function TokenStatsApp({ app }) {
   const dataRef = useRef(null);
   const source = data?.activeSource;
   const sourceRef = useRef();
+  const hostIdRef = useRef('');
   const inFlightRef = useRef(null);
   const langRef = useRef(lang);
   langRef.current = lang;
   dataRef.current = data;
+
+  const followConversation = (id) => {
+    if (id === undefined || id === hostIdRef.current) return;
+    if (hostIdRef.current) {
+      setPinnedId(null);
+      setFlippedForId(null);
+      setCopyText('');
+    }
+    hostIdRef.current = id;
+    setHostSessionId(id);
+  };
 
   const callTool = async (name, args) => {
     const res = await app.callServerTool({ name, arguments: args });
@@ -1712,6 +1762,7 @@ function TokenStatsApp({ app }) {
       }
       const payload = await callTool('ts_get_stats', args);
       if (inFlightRef.current !== request) return;
+      followConversation(payload.hostSessionId);
       const nextSource = payload.activeSource || targetSource;
       sourceRef.current = nextSource;
       if (payload.settings) {
@@ -1745,31 +1796,32 @@ function TokenStatsApp({ app }) {
       if (typeof ctx.locale === 'string') {
         setLang(ctx.locale.toLowerCase().startsWith('en') ? 'en' : 'zh');
       }
-      const cid = extractHostSessionId(ctx);
-      if (cid) setHostSessionId(cid);
+      followConversation(extractHostSessionId(ctx));
     };
 
+    // Antigravity reuses the same pane for subsequent invocations. Omitted
+    // filters mean defaults, including the empty {} sent by menu launches.
+    const launch = ({ range, model, query, sessionId }) => {
+      setInitialArgs((prev) => ({ range, model, query, launch: prev.launch + 1 }));
+      setPinnedId(sessionId || null);
+      setFlippedForId(null);
+      setCopyText('');
+    };
     app.ontoolinput = ({ arguments: args }) => {
       if (!mounted || !args) return;
       if (args.source) fetchStats({ targetSource: args.source });
-      setInitialArgs((prev) => ({
-        range: args.range || prev.range,
-        query: args.query || prev.query,
-        model: args.model || prev.model,
-        sessionId: args.sessionId || prev.sessionId,
-      }));
+      launch(args);
     };
 
     app.ontoolresult = (result) => {
       if (!mounted) return;
       const sc = result?.structuredContent;
       if (!sc) return;
-      setInitialArgs((prev) => ({
-        range: sc.initialRange || prev.range,
-        query: sc.initialQuery || prev.query,
-        model: sc.initialModel || prev.model,
-        sessionId: sc.initialSessionId || prev.sessionId,
-      }));
+      followConversation(sc.hostSessionId || extractHostSessionId(app.getHostContext()) || '');
+      launch({
+        range: sc.initialRange, query: sc.initialQuery,
+        model: sc.initialModel, sessionId: sc.initialSessionId,
+      });
       fetchStats({ targetSource: sc.initialSource || sourceRef.current, force: false });
     };
 
@@ -1820,20 +1872,21 @@ function TokenStatsApp({ app }) {
   }, [copied]);
 
   // Resolve active session for the 3D flip card:
-  // 1. User-pinned session (clicked Focus on a row)
-  // 2. Explicit sessionId from open_token_stats or hostContext
-  // 3. Most recently active `live` session in single-source views (e.g. active Antigravity/WorkBuddy chat)
-  const explicitSessionId = initialArgs.sessionId || hostSessionId;
+  // An inferred live row is never proof of the conversation being viewed.
+  const agySource = ANTIGRAVITY_SOURCES.includes(source);
+  const followHost = agySource || source === 'all';
   const { activeSession, sessionMode } = useMemo(() => {
     const list = data?.sessions ?? [];
-    if (!list.length) return { activeSession: null, sessionMode: null };
     if (pinnedId) {
       const hit = list.find((s) => s.id === pinnedId);
-      if (hit) return { activeSession: hit, sessionMode: 'pinned' };
+      return { activeSession: hit, sessionMode: hit ? 'pinned' : 'missing' };
     }
-    if (explicitSessionId) {
-      const hit = list.find((s) => s.id === explicitSessionId || s.id.endsWith(`:${explicitSessionId}`));
-      if (hit) return { activeSession: hit, sessionMode: 'host' };
+    if (hostSessionId && followHost) {
+      for (const id of ANTIGRAVITY_SOURCES) {
+        const hit = list.find((s) => s.source === id && (s.id === hostSessionId || s.id === `${id}:${hostSessionId}`));
+        if (hit) return { activeSession: hit, sessionMode: 'host' };
+      }
+      return { activeSession: null, sessionMode: 'missing' };
     }
     if (source && source !== 'all') {
       let latestLive = null;
@@ -1842,10 +1895,10 @@ function TokenStatsApp({ app }) {
           latestLive = s;
         }
       }
-      if (latestLive) return { activeSession: latestLive, sessionMode: 'live' };
+      if (latestLive) return { activeSession: latestLive, sessionMode: agySource ? 'recent' : 'live' };
     }
     return { activeSession: null, sessionMode: null };
-  }, [data?.sessions, pinnedId, explicitSessionId, source]);
+  }, [data?.sessions, pinnedId, hostSessionId, source, agySource, followHost]);
 
   const activeId = activeSession?.id ?? null;
   const flipped = activeId !== null && flippedForId === activeId;
@@ -1882,12 +1935,16 @@ function TokenStatsApp({ app }) {
   const busy = indexing && !indexing.done && !indexing.error;
 
   const switchSource = (nextSource) => {
+    if (nextSource === source) return;
+    setInitialArgs((prev) => ({ launch: prev.launch + 1 }));
+    setCopyText('');
     setPinnedId(null);
-    setFlipped(false);
+    setFlippedForId(null);
     fetchStats({ targetSource: nextSource });
   };
 
   const focusSession = (id) => {
+    setCopyText('');
     setPinnedId(id);
     setFlipped(false);
     rootRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
@@ -1902,11 +1959,13 @@ function TokenStatsApp({ app }) {
 
   const copySummaryAction = async () => {
     if (!data) return;
+    const text = buildMarkdownSummary(data, draft ?? settings, lang, activeSession, sessionMode);
     try {
-      await navigator.clipboard.writeText(buildMarkdownSummary(data, draft ?? settings, lang, activeSession));
+      await navigator.clipboard.writeText(text);
+      setCopyText('');
       setCopied(true);
     } catch {
-      // Ignore clipboard failure in restricted iframes.
+      setCopyText(text);
     }
   };
 
@@ -1956,6 +2015,7 @@ function TokenStatsApp({ app }) {
     if (s.id === 'all' || WORKBUDDY_SOURCES.includes(s.id)) return t(s.id);
     if (s.id === 'dsh') return 'DeepSeek';
     if (s.id === 'muse') return 'Muse';
+    if (s.id === 'antigravity-cli') return 'AGY CLI';
     return s.label;
   };
 
@@ -1980,7 +2040,7 @@ function TokenStatsApp({ app }) {
             'div',
             { className: 'ts-choices ts-source-switch', role: 'group', 'aria-label': t('sourceLabel') },
             sourcesList.map((s) => button(
-              `${sourceShort(s)} (${s.sessions})`,
+              s.sessions == null ? sourceShort(s) : `${sourceShort(s)} (${s.sessions})`,
               () => switchSource(s.id),
               {
                 key: s.id,
@@ -2006,6 +2066,14 @@ function TokenStatsApp({ app }) {
           data ? button(t('settings'), toggleSettings, { ref: editButton, 'aria-expanded': !!draft }) : null,
         ),
       ),
+      copyText ? h(CopyFallback, { text: copyText, lang, close: () => setCopyText('') }) : null,
+      sessionMode === 'missing' && data?.counts.sessions
+        ? h('div', { role: 'status', className: 'ts-note ts-status ts-between' },
+          t('missingSession'), pinnedId ? button(t('unpin'), () => setPinnedId(null)) : null)
+        : null,
+      agySource && !data.counts.sessions && !indexing?.error
+        ? h('div', { role: 'status', className: 'ts-note ts-status' }, t('noAntigravity'))
+        : null,
       isWorkBuddy && !data.counts.sessions && !indexing?.error
         ? h('div', { role: 'status', className: 'ts-note ts-status' }, t('noWorkBuddy'))
         : null,
@@ -2034,6 +2102,7 @@ function TokenStatsApp({ app }) {
           null,
           draft ? h(Settings, { data, draft, setDraft, save: saveSettingsAction, lang, saving, onOpenLink }) : null,
           h(Usage, {
+            key: `${source}-${initialArgs.launch}`,
             data,
             settings: draft ?? settings,
             lang,
@@ -2044,7 +2113,7 @@ function TokenStatsApp({ app }) {
             initialModel: initialArgs.model,
             activeSession,
             sessionMode,
-            onUnpin: () => setPinnedId(null),
+            onUnpin: () => { setPinnedId(null); setCopyText(''); },
             onInspectLatest: inspectLatest,
             flipped,
             onFlip: setFlipped,
@@ -2107,7 +2176,7 @@ const STYLES = `
 .ts-root :is(h1,h2,p) { margin: 0; color: inherit; line-height: 1.4; }
 .ts-root h1 { font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
 .ts-root h2 { font-size: 15px; font-weight: 650; }
-.ts-root :is(button,select,input) {
+.ts-root :is(button,select,input,textarea) {
   font: inherit; color: var(--ts-fg); background: var(--ts-surface); border: 1px solid var(--ts-edge);
   border-radius: 7px; padding: 6px 10px; line-height: 18px; min-height: 32px; font-size: 12px;
   min-width: 0; max-width: 100%; margin: 0;
@@ -2121,6 +2190,7 @@ const STYLES = `
 .ts-root label input { display: block; margin-top: 4px; width: 100%; }
 .ts-root input::placeholder { color: var(--ts-muted); opacity: 1; }
 .ts-root .ts-wide { width: 100%; }
+.ts-root .ts-copy textarea { width: 100%; margin-top: 8px; resize: vertical; }
 .ts-root .ts-primary, .ts-root .ts-primary:hover:not(:disabled) { background: #195baa; color: white; border-color: transparent; }
 .ts-root .ts-primary:hover:not(:disabled) { background: #104781; }
 .ts-root .ts-auto { display: flex; gap: 6px; align-items: center; }
@@ -2302,7 +2372,8 @@ const STYLES = `
   .ts-root :is(button,select) { padding-inline: 7px; }
   .ts-root :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(6)) { display: none; }
   .ts-root .ts-link { max-width: 34cqi; font-size: 12px; }
-  .ts-root .ts-focus-btn { display: none; }
+  .ts-root .ts-title-cell { align-items: flex-start; flex-direction: column; gap: 3px; }
+  .ts-root .ts-focus-btn { color: var(--ts-brand); min-height: 26px; }
   .ts-flip-hint { display: none; }
   .ts-head-right { justify-content: flex-start; }
   .ts-root :is(th,td) { padding-inline: 4px; }
@@ -2314,6 +2385,6 @@ const styleEl = document.createElement('style');
 styleEl.textContent = STYLES;
 document.head.appendChild(styleEl);
 
-const app = new App({ name: 'Token Stats', version: '2.0.0' }, {});
+const app = new App({ name: 'Token Stats', version: pkg.version }, {});
 const rootEl = document.getElementById('root');
 createRoot(rootEl).render(React.createElement(TokenStatsApp, { app }));

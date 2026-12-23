@@ -1,5 +1,12 @@
 # 更新记录
 
+## 2.1.0 · Antigravity 桌面端与 CLI
+
+- 为 [GitHub Release](https://github.com/FelixJiashengFu/token-stats/releases/tag/v2.1.0) 提供预构建的 Antigravity 和 DeepSeek Harness 插件安装包。Antigravity 更新时若有文件被锁定，同步命令会报告失败，保留旧版本号。
+- 区分桌面和 CLI 日志。按需读取所选来源，处理追加、重写与同一步骤的用量修正，不再用聊天预览充当会话标题。
+- 侧栏和全页面板可以跟随宿主提供的会话 ID，也可手动固定会话。修复窄屏「查看」、重复打开时的筛选、受限面板内的设置保存与复制功能。
+- 补充 Gemini 底层 API 参考价与预算摘要。CSV 支持按峰值上下文、缓存命中率排序并导出上下文和缓存节省明细。
+
 ## 2.0.0
 
 ### 会话优先 3D 翻转卡与交互体验

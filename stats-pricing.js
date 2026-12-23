@@ -2,7 +2,7 @@
  * Official vendor pricing for @jiashengfu/token-stats, with provenance.
  *
  * Every price below was read from the vendor's own published pricing page
- * (fetched 2026-11-02) and, where a price changed inside the user's data
+ * (see the dates below) and, where a price changed inside the user's data
  * window, cross-checked against dated snapshots of that same page.
  * Prices are CNY or USD per 1M tokens. A request is priced with the table that
  * was in effect at the request's own timestamp — including DeepSeek's
@@ -17,6 +17,11 @@
  * - Google: https://ai.google.dev/gemini-api/docs/pricing
  *   (live fetch 2026-11-02; the page itself states the Gemini 3.8 Flash
  *   rates run "through December 31, 2026", covering the whole window.)
+ * - Google (2026-12-22): https://aistudio.google.com/docs/pricing
+ *   Standard rates and https://aistudio.google.com/docs/changelog for GA
+ *   dates, thinking levels, the Dec 1 Argon price change and Dec 15 routing
+ *   change. Argon introductory global rates (including cache reads):
+ *   https://cloud.google.com/model-garden/pricing?hl=en_GB
  * - Meta muse-* model IDs: no public per-token API price exists (Meta
  *   publishes the Muse agent product, not these harness model IDs), and
  *   free/proxy aggregators publish no vendor list price either. Those
@@ -68,6 +73,21 @@ export const FX = {
   source: 'Bank of Canada, Daily exchange rates (official)',
   url: 'https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/',
 };
+
+// Antigravity records the thinking level in the model ID. Only map documented
+// levels to their base API rate. Internal routes (tiered, orchestrator, etc.)
+// stay unpriced. Effective dates use UTC days because releases give dates only.
+function geminiRule(id, levels, periods) {
+  const aliases = new Set(levels.map(level => `${id}-${level}`));
+  return {
+    id,
+    label: `${id} (Google API reference)`,
+    currency: 'USD',
+    match: (provider, model) => model === id || aliases.has(model),
+    underlying: (provider, model) => aliases.has(model) || provider === 'antigravity' || provider === 'antigravity-cli',
+    periods,
+  };
+}
 
 const RULES = [
   {
@@ -122,6 +142,21 @@ const RULES = [
       { from: 0, to: null, flat: { input: 0.30, cacheRead: 0.03, output: 2.50 } },
     ],
   },
+  geminiRule('gemini-4-argon', ['low', 'medium', 'high'], [
+    { from: T('2026-10-13'), to: T('2026-12-01'), flat: { input: 2, cacheRead: 0.10, output: 10 } },
+    // On Dec 15 the API started routing Argon to Carbon. A stale alias
+    // in a local transcript alone cannot confirm which backend ran.
+    { from: T('2026-12-01'), to: T('2026-12-15'), flat: { input: 4, cacheRead: 0.20, output: 20 } },
+  ]),
+  geminiRule('gemini-4-hydrogen', ['low', 'medium', 'high', 'xhigh'], [
+    { from: T('2026-11-12'), to: null, flat: { input: 1.50, cacheRead: 0.075, output: 7.50 } },
+  ]),
+  geminiRule('gemini-4-neon', ['low', 'medium', 'high', 'xhigh'], [
+    { from: T('2026-11-18'), to: null, flat: { input: 3, cacheRead: 0.15, output: 15 } },
+  ]),
+  geminiRule('gemini-helium', ['minimal', 'low', 'medium', 'high', 'xhigh'], [
+    { from: T('2026-12-18'), to: null, flat: { input: 1.50, cacheRead: 0.075, output: 7.50 } },
+  ]),
 ];
 
 /** 'official-direct' | 'official-underlying-proxy' | null (no public price) */
@@ -131,7 +166,7 @@ export function basisFor(modelKey) {
   const model = slash >= 0 ? modelKey.slice(slash + 1) : modelKey;
   const rule = RULES.find((r) => r.match(provider, model));
   if (rule === undefined) return null;
-  const viaProxy = provider.includes('proxy') || provider === 'freellmapi';
+  const viaProxy = provider.includes('proxy') || provider === 'freellmapi' || rule.underlying?.(provider, model);
   return viaProxy ? 'official-underlying-proxy' : 'official-direct';
 }
 
@@ -173,9 +208,8 @@ function priceBuckets(rule, period, timeMs, buckets) {
  * @returns {{cny:number, usd:number, cnyProxy:number, usdProxy:number, cnySaved:number, usdSaved:number, unpriced:number}}
  *   cny/usd           — cost in the vendor's official price currency
  *                       (CNY for Chinese vendors, USD otherwise)
- *   cnyProxy/usdProxy — same, but the request went through a reseller
- *                       proxy, so this is the underlying vendor list price,
- *                       not the proxy's actual (unpublished) charge
+ *   cnyProxy/usdProxy — underlying vendor API price for intermediaries,
+ *                       including Antigravity thinking-level aliases
  *   cnySaved/usdSaved — estimated cost saved by prompt caching vs paying the
  *                       uncached input rate for cacheRead tokens
  *   unpriced          — total tokens of the sample when no public official
@@ -206,7 +240,7 @@ export function priceSample(modelKey, timeMs, buckets) {
 
 /** Provenance block served to the client for display next to every cost. */
 export const PRICING_INFO = {
-  fetchedAt: '2026-11-02',
+  fetchedAt: '2026-12-22',
   fx: FX,
   // Machine-readable rules let the English panel show the same rates.
   rates: RULES.map(({ label, currency, periods }) => ({ label, currency, periods })),
@@ -246,6 +280,38 @@ export const PRICING_INFO = {
       peakRule: '无峰谷价',
       source: '同上',
       url: 'https://ai.google.dev/gemini-api/docs/pricing',
+    },
+    {
+      models: 'gemini-4-hydrogen / gemini-helium',
+      vendor: 'Google Gemini API 标准付费层参考价',
+      period: 'Hydrogen 自 2026-11-12 起，Helium 自 2026-12-18 起',
+      prices: '每百万 Token 输入 $1.50 · 缓存读取 $0.075 · 输出 $7.50',
+      source: 'Google API 定价（2026-12-22 核对）',
+      url: 'https://aistudio.google.com/docs/pricing#gemini-4-hydrogen',
+    },
+    {
+      models: 'gemini-4-neon',
+      vendor: 'Google Gemini API 标准付费层参考价',
+      period: '自 2026-11-18 起',
+      prices: '每百万 Token 输入 $3 · 缓存读取 $0.15 · 输出 $15',
+      source: 'Google API 定价（2026-12-22 核对）',
+      url: 'https://aistudio.google.com/docs/pricing#gemini-4-neon',
+    },
+    {
+      models: 'gemini-4-argon',
+      vendor: 'Google 标准全球参考价',
+      period: '2026-10-13 至 2026-11-30，12 月 1 日至 14 日恢复标准价',
+      prices: '每百万 Token 输入 / 缓存读取 / 输出在优惠期为 $2 / $0.10 / $10，恢复后为 $4 / $0.20 / $20。12 月 15 日起旧 ID 停止估价。',
+      source: 'Google 历史全球定价（2026-12-22 核对）',
+      url: 'https://cloud.google.com/model-garden/pricing?hl=en_GB',
+    },
+    {
+      models: 'Antigravity · Gemini',
+      vendor: '底层 API 参考价',
+      period: '按 Google 公布的发布日期划分，日期边界采用 UTC',
+      prices: '按基础模型的标准单价估算已知思考档位。未确认的内部路由保留为未计价。实际套餐额度和积分扣除请查看 Antigravity。',
+      source: 'Google 模型发布与调价记录',
+      url: 'https://aistudio.google.com/docs/changelog',
     },
     {
       models: 'meta/muse-* · freellmapi/auto · wb-proxy/step-5-preview · wb-proxy/hy4-preview',

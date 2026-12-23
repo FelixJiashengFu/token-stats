@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs';
 import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import * as zlib from 'node:zlib';
 import {
@@ -49,23 +50,76 @@ function splitUtf8LinesWithTail(buf) {
   };
 }
 
-function hasAnyPositiveToken(ev) {
-  const fields = [ev.input_tokens, ev.output_tokens, ev.cache_read_tokens, ev.cache_write_tokens];
-  let anyFinite = false;
-  let anyPositive = false;
-  for (const v of fields) {
-    if (typeof v === 'number' && Number.isFinite(v)) {
-      anyFinite = true;
-      if (v > 0) anyPositive = true;
+function tokens(value) {
+  const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
+function foldAntigravitySample(state, { time, model, usage }) {
+  if (!usage) {
+    foldEvent(state, { time, type: 'user/message' });
+    foldEvent(state, { time, type: 'turn/start' });
+    return;
+  }
+  foldEvent(state, {
+    time, type: 'assistant/message', data: { message: { source: { model } }, usage },
+  });
+}
+
+// Both editions write a compact and a full view of the same transcript.
+// Prefer the compact view, including when a full view is also available.
+async function findTranscript(dir) {
+  for (const name of ['transcript.jsonl', 'transcript_full.jsonl']) {
+    const path = join(dir, name);
+    try {
+      const info = await stat(path);
+      if (info.isFile()) return { path, info };
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
     }
   }
-  return anyFinite && anyPositive;
+}
+
+async function readBytes(fh, offset, count) {
+  const buf = Buffer.allocUnsafe(count);
+  let done = 0;
+  while (done < count) {
+    const { bytesRead } = await fh.read(buf, done, count - done, offset + done);
+    if (!bytesRead) throw new Error('Transcript changed during read');
+    done += bytesRead;
+  }
+  return buf;
+}
+
+// A replacement can grow the file without changing its inode. Validate the
+// previous boundary before resuming, without retaining chat text in the cache.
+async function readTranscript(path, info, prev) {
+  const fh = await open(path, 'r');
+  try {
+    let offset = 0;
+    let bytes;
+    if (typeof zlib.crc32 === 'function' && prev?.complete && prev.path === path && prev.ino === info.ino && info.size > prev.size) {
+      const check = Math.min(4096, prev.size);
+      const start = prev.size - check;
+      bytes = await readBytes(fh, start, info.size - start);
+      if (zlib.crc32(bytes.subarray(0, check)) === prev.boundary) offset = prev.size;
+      else if (start > 0) bytes = undefined;
+    }
+    bytes ??= await readBytes(fh, 0, info.size);
+    return {
+      appended: offset > 0,
+      data: bytes.subarray(bytes.length - (info.size - offset)),
+      boundary: zlib.crc32?.(bytes.subarray(-4096)),
+    };
+  } finally {
+    await fh.close();
+  }
 }
 
 export class AntigravityScanner {
-  constructor(antigravityDir) {
+  constructor(antigravityDir, sourceId = 'antigravity') {
     this.rootDir = antigravityDir;
-    this.sourceId = 'antigravity';
+    this.sourceId = sourceId;
     this.cache = new Map();
     this.version = 0;
     this.totalListed = 0;
@@ -89,22 +143,31 @@ export class AntigravityScanner {
     let db;
     try {
       const { DatabaseSync } = await import('node:sqlite');
-      db = new DatabaseSync(dbPath, { readOnly: true });
-      const rows = db.prepare(
-        'SELECT conversation_id, title, preview, last_modified_time, status, parent_conversation_id, agent_name FROM conversation_summaries',
-      ).all();
+      // Opening a checkpointed WAL database in read-only mode can still create
+      // -wal/-shm files, or fail on a read-only mount. Only use immutable mode
+      // while the file is stable and there is no outstanding journal to read.
+      const hasJournal = () => existsSync(dbPath + '-wal') || existsSync(dbPath + '-journal');
+      const before = hasJournal() ? null : await stat(dbPath);
+      if (!before && !existsSync(dbPath + '-shm')) return map;
+      const uri = before ? pathToFileURL(dbPath).href + '?immutable=1' : dbPath;
+      db = new DatabaseSync(uri, { readOnly: true });
+      const available = new Set(db.prepare('PRAGMA table_info(conversation_summaries)').all().map(r => r.name));
+      if (!available.has('conversation_id')) return map;
+      // A preview may contain the user's actual prompt. Never select it, even
+      // when the title is empty, or read the FTS index and conversation bodies.
+      const fields = ['conversation_id', 'title', 'last_modified_time', 'status', 'parent_conversation_id', 'agent_name'];
+      const columns = fields.filter(field => available.has(field)).join(', ');
+      const rows = db.prepare('SELECT ' + columns + ' FROM conversation_summaries').all();
+      if (before) {
+        const after = await stat(dbPath);
+        if (hasJournal() || before.ino !== after.ino || before.mtimeMs !== after.mtimeMs || before.size !== after.size) return map;
+      }
       for (const row of rows) {
         const id = row?.conversation_id;
         if (typeof id !== 'string' || !id) continue;
         const explicitTitle = cleanTitleText(row.title, 140);
-        const preview = cleanTitleText(row.preview, 80);
         const agent = cleanTitleText(row.agent_name, 40);
-        let title = explicitTitle || null;
-        if (!title && agent) {
-          title = `[${agent}] ${cleanTitleText(row.preview, 60) || id.slice(0, 8)}`;
-        } else if (!title && preview) {
-          title = preview;
-        }
+        const title = explicitTitle || (agent ? `[${agent}] ${id.slice(0, 8)}` : null);
         const live = row.status === 'CASCADE_RUN_STATUS_RUNNING';
         const parent = typeof row.parent_conversation_id === 'string' && row.parent_conversation_id !== '';
         const lastModifiedMs = parseSqliteTimestamp(row.last_modified_time);
@@ -119,44 +182,36 @@ export class AntigravityScanner {
     return map;
   }
 
-  applyAntigravityLine(state, line, lineIdx) {
-    let ev;
-    try {
-      ev = JSON.parse(line);
-    } catch {
-      return;
-    }
-    if (!ev || typeof ev !== 'object') return;
-    const parsedTs = typeof ev.created_at === 'string' ? Date.parse(ev.created_at) : 0;
-    const ts = Number.isFinite(parsedTs) && parsedTs > 0 ? parsedTs : 0;
-    if (ts > 0 && (state.createdAt === 0 || ts < state.createdAt)) {
-      state.createdAt = ts;
-    }
+  applyAntigravityLine(log, ev, lineIdx, fallbackTime) {
+    if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return;
+    const ts = typeof ev.created_at === 'string' ? Date.parse(ev.created_at) : 0;
+    const timed = Number.isFinite(ts) && ts > 0;
+    const time = timed ? ts : fallbackTime;
+    if (timed && (!log.createdAt || ts < log.createdAt)) log.createdAt = ts;
+    if (timed && ts > log.lastActivityAt) log.lastActivityAt = ts;
+    let sample;
     if (ev.type === 'USER_INPUT') {
-      foldEvent(state, { seq: lineIdx, time: ts, type: 'user/message', data: {} });
-      foldEvent(state, { seq: lineIdx, time: ts, type: 'turn/start', data: {} });
-      return;
+      sample = { time };
+    } else {
+      // Antigravity's input is uncached. Its reported cache hits can be
+      // larger than input and must be counted independently.
+      const inputTokens = tokens(ev.input_tokens);
+      const cacheReadTokens = tokens(ev.cache_read_tokens);
+      const cacheWriteTokens = tokens(ev.cache_write_tokens);
+      const outputTokens = tokens(ev.output_tokens);
+      if (!(inputTokens || cacheReadTokens || cacheWriteTokens || outputTokens)) return;
+      const model = cleanTitleText(ev.model, 200)
+        || (ev.type === 'CHECKPOINT' ? 'antigravity/checkpoint' : 'unknown');
+      const reasoningTokens = Math.min(outputTokens, tokens(ev.reasoning_tokens));
+      sample = { time, model, usage: { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, reasoningTokens } };
     }
-    if (hasAnyPositiveToken(ev)) {
-      const model = typeof ev.model === 'string' && ev.model.trim()
-        ? ev.model.trim()
-        : (ev.type === 'CHECKPOINT' ? 'antigravity/checkpoint' : 'unknown');
-      foldEvent(state, {
-        seq: lineIdx,
-        time: ts,
-        type: 'assistant/message',
-        data: {
-          message: { source: { model } },
-          usage: {
-            inputTokens: ev.input_tokens ?? 0,
-            cacheReadTokens: ev.cache_read_tokens ?? 0,
-            cacheWriteTokens: ev.cache_write_tokens ?? 0,
-            outputTokens: ev.output_tokens ?? 0,
-            reasoningTokens: ev.reasoning_tokens ?? 0,
-          },
-        },
-      });
-    }
+    // A repeated step can correct an earlier report. Keep separate requests
+    // for different timestamps, different types and different conversations.
+    const key = timed && Number.isSafeInteger(ev.step_index) && typeof ev.type === 'string'
+      ? JSON.stringify([ev.step_index, ev.type, ev.created_at]) : lineIdx;
+    if (log.samples.has(key)) log.replay = true;
+    log.samples.set(key, sample);
+    if (!log.replay) foldAntigravitySample(log.state, sample);
   }
 
   async refresh() {
@@ -187,21 +242,24 @@ export class AntigravityScanner {
       for (const ent of entries) {
         if (!ent.isDirectory()) continue;
         const id = ent.name;
-        const transcriptPath = join(brainDir, id, '.system_generated', 'logs', 'transcript.jsonl');
-        let st;
+        let transcript;
         try {
-          st = await stat(transcriptPath);
+          transcript = await findTranscript(join(brainDir, id, '.system_generated', 'logs'));
         } catch {
-          continue;
+          // A locked transcript must not prevent the rest from refreshing.
+          transcript = { path: null, info: {} };
         }
-        if (!st.isFile()) continue;
+        if (!transcript) continue;
+        const { path: transcriptPath, info: st } = transcript;
         seen.add(id);
 
         const meta = metaMap.get(id) ?? null;
+        const live = meta?.live ?? ((Date.now() - st.mtimeMs) < 30_000);
         const prev = this.cache.get(id);
         const fileUnchanged = Boolean(
           prev
           && prev.complete
+          && prev.path === transcriptPath
           && prev.mtimeMs === st.mtimeMs
           && prev.size === st.size
           && prev.ino === st.ino,
@@ -209,114 +267,77 @@ export class AntigravityScanner {
 
         if (fileUnchanged) {
           const nextSig = meta?.metaSig ?? '';
-          if (prev.metaSig !== nextSig) {
+          if (prev.metaSig !== nextSig || prev.state.live !== live) {
             prev.metaSig = nextSig;
-            prev.state.title = meta?.title ?? prev.state.title;
-            prev.state.live = meta?.live ?? false;
+            prev.state.title = meta?.title ?? null;
+            prev.state.live = live;
             prev.state.parent = meta?.parent ?? false;
-            if (meta?.lastModifiedMs && meta.lastModifiedMs > prev.state.lastActivityAt) {
-              prev.state.lastActivityAt = meta.lastModifiedMs;
-            }
+            prev.state.lastActivityAt = Math.max(prev.lastActivityAt || Math.floor(st.mtimeMs), meta?.lastModifiedMs || 0);
             prev.state._rev = (prev.state._rev ?? 0) + 1;
             changed = true;
           }
           continue;
         }
 
-        const canAppend = Boolean(
-          prev
-          && prev.complete
-          && prev.ino === st.ino
-          && st.size >= prev.byteOffset,
-        );
-
         let entry;
         try {
-          const state = canAppend
-            ? prev.state
-            : createSessionState(
-              {
-                id,
-                createdAt: 0,
-                cwd: '',
-                parentSession: meta?.parent ? 'parent' : '',
-                isSeeded: false,
-              },
-              priceSample,
-            );
-          state.source = this.sourceId;
-
-          const startOffset = canAppend ? prev.byteOffset : 0;
-          const prevTail = canAppend ? prev.pendingBytes : Buffer.alloc(0);
-          let lineIdx = canAppend ? prev.lineCount : 0;
-
-          let newBytes = Buffer.alloc(0);
-          const bytesToRead = st.size - startOffset;
-          if (bytesToRead > 0) {
-            const fh = await open(transcriptPath, 'r');
-            try {
-              const buf = Buffer.allocUnsafe(bytesToRead);
-              let readTotal = 0;
-              while (readTotal < bytesToRead) {
-                const { bytesRead } = await fh.read(buf, readTotal, bytesToRead - readTotal, startOffset + readTotal);
-                if (bytesRead === 0) break;
-                readTotal += bytesRead;
-              }
-              newBytes = readTotal === bytesToRead ? buf : buf.subarray(0, readTotal);
-            } finally {
-              await fh.close();
-            }
-          }
-
-          const combined = prevTail.length > 0 ? Buffer.concat([prevTail, newBytes]) : newBytes;
+          if (!transcriptPath) throw new Error('Transcript unavailable');
+          const { appended, data, boundary } = await readTranscript(transcriptPath, st, prev);
+          const log = appended ? { ...prev } : {
+            samples: new Map(), state: createSessionState({ id }, priceSample),
+            createdAt: 0, lastActivityAt: 0, lineCount: 0, malformed: false,
+          };
+          const combined = log.pendingBytes?.length ? Buffer.concat([log.pendingBytes, data]) : data;
           const { lines, tail } = splitUtf8LinesWithTail(combined);
+          const fallbackTime = Math.floor(st.mtimeMs);
           for (const line of lines) {
-            this.applyAntigravityLine(state, line, lineIdx++);
+            if (!line.trim()) continue;
+            let ev;
+            try { ev = JSON.parse(line); } catch { log.malformed = true; continue; }
+            this.applyAntigravityLine(log, ev, log.lineCount++, fallbackTime);
           }
 
           let nextPending = tail;
           if (tail.length > 0) {
             // Handle trailing line without newline if it is already complete JSON.
+            let ev;
             try {
-              const tailStr = tail.toString('utf8');
-              JSON.parse(tailStr);
-              this.applyAntigravityLine(state, tailStr, lineIdx++);
+              ev = JSON.parse(tail.toString('utf8'));
               nextPending = Buffer.alloc(0);
             } catch {
               // Incomplete line mid-write; keep in pendingBytes until next append.
             }
+            if (ev) this.applyAntigravityLine(log, ev, log.lineCount++, fallbackTime);
           }
 
-          if (state.createdAt === 0) {
-            state.createdAt = Math.floor(st.birthtimeMs || st.mtimeMs || Date.now());
+          // Ordinary appends are already folded. Only a corrected step needs
+          // to rebuild model, hour and peak counters from compact metadata.
+          if (log.replay) {
+            log.state = createSessionState({ id }, priceSample);
+            for (const sample of log.samples.values()) foldAntigravitySample(log.state, sample);
+            log.replay = false;
           }
-          if (state.lastActivityAt === 0) {
-            state.lastActivityAt = Math.floor(st.mtimeMs || state.createdAt);
-          }
-          if (meta) {
-            state.title = meta.title ?? state.title;
-            state.live = meta.live;
-            state.parent = meta.parent;
-            if (meta.lastModifiedMs > state.lastActivityAt) {
-              state.lastActivityAt = meta.lastModifiedMs;
-            }
-          } else {
-            state.live = (Date.now() - st.mtimeMs) < 30_000;
-          }
+          const state = log.state;
+          state.source = this.sourceId;
+          state.createdAt = log.createdAt || Math.floor(st.birthtimeMs || st.mtimeMs);
+          state.lastActivityAt = Math.max(log.lastActivityAt || fallbackTime, meta?.lastModifiedMs || 0);
+          state.title = meta?.title ?? null;
+          state.live = live;
+          state.parent = meta?.parent ?? false;
           state.complete = true;
-          state.error = null;
+          state.error = log.malformed ? 'Malformed transcript row' : null;
           state._rev = (prev?.state?._rev ?? 0) + 1;
 
           entry = {
+            ...log,
+            path: transcriptPath,
+            boundary,
             mtimeMs: st.mtimeMs,
             size: st.size,
             ino: st.ino,
-            byteOffset: startOffset + newBytes.length,
             pendingBytes: nextPending,
-            lineCount: lineIdx,
             metaSig: meta?.metaSig ?? '',
             complete: true,
-            state,
           };
           changed = true;
         } catch {
@@ -329,9 +350,6 @@ export class AntigravityScanner {
             mtimeMs: st.mtimeMs,
             size: st.size,
             ino: st.ino,
-            byteOffset: prev?.byteOffset ?? 0,
-            pendingBytes: prev?.pendingBytes ?? Buffer.alloc(0),
-            lineCount: prev?.lineCount ?? 0,
             metaSig: meta?.metaSig ?? '',
             complete: false,
             state: fallback,

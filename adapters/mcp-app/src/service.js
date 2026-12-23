@@ -22,7 +22,7 @@ import {
   HarnessDiskScanner,
 } from './sources.js';
 import { WorkBuddyScanner } from './workbuddy.js';
-import { SOURCE_LABELS, WORKBUDDY_SOURCES, sourcesForHost } from './source-catalog.js';
+import { ANTIGRAVITY_SOURCES, SOURCE_LABELS, WORKBUDDY_SOURCES, sourcesForHost } from './source-catalog.js';
 import {
   CpuSampler,
   GpuSampler,
@@ -76,8 +76,14 @@ function fmtCompact(n) {
 }
 
 function fmtMoneyVal(n, currency) {
+  if (n == null) return '未计价';
   if (n > 0 && n < 0.0001) return `<${currency}0.0001`;
   return `${currency}${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`;
+}
+
+function cacheRateOf({ cacheRead, cacheWrite, input }) {
+  const total = input + cacheRead + cacheWrite;
+  return total ? cacheRead / total : 0;
 }
 
 function customCost(settings, row) {
@@ -101,7 +107,7 @@ function customSaved(settings, row) {
 
 function sessionCost(settings, pricing, row) {
   if (settings.mode === 'custom') {
-    const models = row.models?.length ? row.models : [{ model: row.mainModel, ...row.buckets }];
+    const models = row.models ?? [{ model: row.mainModel, ...(row.buckets ?? row) }];
     return models.reduce((sum, m) => sum + customCost(settings, m), 0);
   }
   const fx = pricing?.fx || FX;
@@ -110,16 +116,61 @@ function sessionCost(settings, pricing, row) {
 
 function sessionSaved(settings, pricing, row) {
   if (settings.mode === 'custom') {
-    const models = row.models?.length ? row.models : [{ model: row.mainModel || row.model || '*', ...(row.buckets ?? row) }];
+    const models = row.models ?? [{ model: row.mainModel, ...(row.buckets ?? row) }];
     return models.reduce((sum, m) => sum + customSaved(settings, m), 0);
   }
   const fx = pricing?.fx || FX;
   return (row.cnySaved || 0) * fx.cnyCad + (row.usdSaved || 0) * fx.usdCad;
 }
 
+function pricedValues(settings, pricing, row) {
+  const unpriced = settings.mode === 'official' ? row.unpriced : 0;
+  const unknown = unpriced > 0 && unpriced === row.total;
+  return {
+    unpriced,
+    cost: unknown ? null : sessionCost(settings, pricing, row),
+    saved: unknown ? null : sessionSaved(settings, pricing, row),
+  };
+}
+
+function monthlyBudgetFor(today, budget, { cost: amount, saved, unpriced }) {
+  const [year, month, day] = today.split('-').map(Number);
+  const monthDays = new Date(year, month, 0).getDate();
+  const daysLeft = monthDays - day;
+  const projected = amount == null ? null : amount * monthDays / day;
+  const remaining = budget && amount != null ? budget - amount : null;
+  const status = !budget ? 'off'
+    : amount == null ? 'unpriced'
+      : amount > budget ? 'over'
+        : projected > budget ? 'projectedOver'
+          : amount / budget >= 0.8 ? 'near' : 'onTrack';
+  return {
+    status, amount, projected, remaining, unpriced,
+    dailyAvg: amount == null ? null : amount / day,
+    dailyBudgetLeft: remaining > 0 && daysLeft > 0 ? remaining / daysLeft : null,
+    cacheSaved: saved,
+  };
+}
+
+function budgetLine(month, budget, currency) {
+  const labels = { off: '未设预算', unpriced: '未计价', over: '已超预算', projectedOver: '预计超支', near: '接近上限', onTrack: '节奏正常' };
+  const money = value => fmtMoneyVal(value, currency);
+  const parts = [labels[month.status]];
+  if (budget > 0) parts.push(`上限 ${money(budget)}`);
+  if (month.amount != null) {
+    if (month.unpriced) parts.push('仅按已计价部分估算');
+    if (month.remaining != null) parts.push(`${month.remaining < 0 ? '超出' : '剩余'} ${money(Math.abs(month.remaining))}`);
+    parts.push(`日均 ${money(month.dailyAvg)}`, `预计月底 ${money(month.projected)}`);
+    if (month.dailyBudgetLeft != null) parts.push(`余日均可用 ${money(month.dailyBudgetLeft)}`);
+    parts.push(`本月缓存已省 ${money(month.cacheSaved)}`);
+  } else if (!budget) parts.push('本月未计价');
+  return `- **月度预算**: ${parts.join(' · ')}`;
+}
+
 export function createTokenStatsService({
   dataDir,
   antigravityDir,
+  antigravityCliDir,
   dshDir,
   museDir,
   workbuddyDir,
@@ -131,6 +182,7 @@ export function createTokenStatsService({
   const defaultSource = WORKBUDDY_SOURCES.includes(host) ? host : 'antigravity';
   const scanners = {
     antigravity: new AntigravityScanner(antigravityDir),
+    'antigravity-cli': new AntigravityScanner(antigravityCliDir, 'antigravity-cli'),
     dsh: new HarnessDiskScanner(dshDir, 'dsh'),
     muse: new HarnessDiskScanner(museDir, 'muse'),
     workbuddy: new WorkBuddyScanner(workbuddyDir, 'workbuddy'),
@@ -287,12 +339,15 @@ export function createTokenStatsService({
 
   function listAvailableSources() {
     const sources = activeIds.map(id => ({
-      id, label: SOURCE_LABELS[id], available: scanners[id].exists(), sessions: scanners[id].cache.size,
+      id, label: SOURCE_LABELS[id],
+      available: scanners[id].indexingDone ? scanners[id].exists() : null,
+      sessions: scanners[id].indexingDone ? scanners[id].cache.size : null,
     }));
+    const complete = sources.every(s => s.sessions != null);
     return [...sources, {
       id: 'all', label: SOURCE_LABELS.all,
-      available: sources.some(s => s.available),
-      sessions: sources.reduce((sum, s) => sum + s.sessions, 0),
+      available: sources.some(s => s.available) || (complete ? false : null),
+      sessions: complete ? sources.reduce((sum, s) => sum + s.sessions, 0) : null,
     }];
   }
 
@@ -314,12 +369,8 @@ export function createTokenStatsService({
   async function getStats({ source, revision, force = false } = {}) {
     const settings = await ensureSettings();
     const activeSource = resolveSource(source);
-    // Warm all source counts on first call or force refresh, and refresh active source.
-    if (force || activeIds.some(id => !scanners[id].indexingDone)) {
-      await refreshSource('all', { force });
-    } else {
-      await refreshSource(activeSource, { force: false });
-    }
+    // Opening or refreshing a single source must not parse other products' logs.
+    await refreshSource(activeSource, { force });
 
     const now = Date.now();
     const snap = buildSnapshot(activeSource, now);
@@ -353,32 +404,29 @@ export function createTokenStatsService({
     };
   }
 
-  async function getSummary({ source, sessionId, days = 30, limit = 10 } = {}) {
+  async function getSummary({ source, sessionId, hostSessionId, days = 30, limit = 10 } = {}) {
     const settings = await ensureSettings();
     const activeSource = resolveSource(source);
-    await refreshSource('all', { force: false });
+    await refreshSource(activeSource);
 
     const now = Date.now();
     const snap = buildSnapshot(activeSource, now);
     const { totals, counts, windows, models } = snap.summary;
     const currency = settings.mode === 'custom' ? settings.currency : 'CA$';
 
-    const totalCost = sessionCost(settings, snap.pricing, {
-      ...totals,
-      models,
-    });
-    const totalSaved = sessionSaved(settings, snap.pricing, {
-      ...totals,
-      models,
-    });
-    const mtdCost = sessionCost(settings, snap.pricing, windows.monthToDate);
-    const todayCost = sessionCost(settings, snap.pricing, windows.today);
+    const valuesFor = row => pricedValues(settings, snap.pricing, row);
+    const { cost: totalCost, saved: totalSaved } = valuesFor({ ...totals, models });
+    const month = valuesFor(windows.monthToDate);
+    const today = valuesFor(windows.today);
+    const monthlyBudget = monthlyBudgetFor(windows.today.day, settings.budget, month);
+    const costText = ({ cost, unpriced }) =>
+      fmtMoneyVal(cost, currency) + (unpriced && cost != null ? '（部分计价）' : '');
+    const cacheRate = `${(cacheRateOf(totals) * 100).toFixed(1)}%`;
 
-    const cacheDenom = totals.cacheRead + totals.input + totals.cacheWrite || 1;
-    const cacheRate = `${((totals.cacheRead / cacheDenom) * 100).toFixed(1)}%`;
-
-    const cutoff = dayKey(now - Math.max(0, days - 1) * 86400000);
-    const windowDays = snap.summary.daily.filter((d) => d.day >= cutoff);
+    const start = new Date(now);
+    start.setDate(start.getDate() - Math.max(0, days - 1));
+    const cutoff = dayKey(start);
+    const windowDays = snap.summary.daily.filter((d) => d.day >= cutoff && d.day <= windows.today.day);
     const windowTokens = windowDays.reduce((s, d) => s + d.total, 0);
     const windowRequests = windowDays.reduce((s, d) => s + d.requests, 0);
 
@@ -387,13 +435,7 @@ export function createTokenStatsService({
       total: m.total,
       requests: m.requests,
       share: m.share,
-      cost: settings.mode === 'custom'
-        ? customCost(settings, m)
-        : ((m.cny + m.cnyProxy) * FX.cnyCad + (m.usd + m.usdProxy) * FX.usdCad),
-      saved: settings.mode === 'custom'
-        ? customSaved(settings, m)
-        : ((m.cnySaved || 0) * FX.cnyCad + (m.usdSaved || 0) * FX.usdCad),
-      unpriced: settings.mode === 'official' ? m.unpriced : 0,
+      ...valuesFor(m),
     }));
 
     const topSessions = snap.fullSessions.slice(0, limit).map((s) => ({
@@ -406,13 +448,24 @@ export function createTokenStatsService({
       lastInput: s.lastInput ?? 0,
       peakInput: s.peakInput ?? 0,
       updatedAt: s.updatedAt,
-      cost: sessionCost(settings, snap.pricing, s),
-      saved: sessionSaved(settings, snap.pricing, s),
+      cacheRate: cacheRateOf(s.buckets),
+      ...valuesFor(s),
     }));
 
-    const matchedSession = sessionId
-      ? snap.fullSessions.find((s) => s.id === sessionId || s.id.endsWith(`:${sessionId}`)) || null
-      : null;
+    // Only use a host-provided ID for Antigravity. A WorkBuddy or Harness
+    // session with the same ID must not become the active conversation.
+    const useHost = hostSessionId && (ANTIGRAVITY_SOURCES.includes(activeSource)
+      || (activeSource === 'all' && activeIds.includes('antigravity')));
+    let matchedSession;
+    if (sessionId) {
+      matchedSession = snap.fullSessions.find(s => s.id === sessionId);
+    } else if (useHost) {
+      for (const product of ANTIGRAVITY_SOURCES) {
+        matchedSession = snap.fullSessions.find(s => s.source === product
+          && (s.id === hostSessionId || s.id === `${product}:${hostSessionId}`));
+        if (matchedSession) break;
+      }
+    }
     const focusedSession = matchedSession ? {
       id: matchedSession.id,
       source: matchedSession.source,
@@ -426,13 +479,8 @@ export function createTokenStatsService({
       lastInput: matchedSession.lastInput ?? 0,
       peakInput: matchedSession.peakInput ?? 0,
       buckets: matchedSession.buckets,
-      cacheRate: (() => {
-        const b = matchedSession.buckets;
-        const d = b.cacheRead + b.input + b.cacheWrite;
-        return d > 0 ? b.cacheRead / d : 0;
-      })(),
-      cost: sessionCost(settings, snap.pricing, matchedSession),
-      saved: sessionSaved(settings, snap.pricing, matchedSession),
+      cacheRate: cacheRateOf(matchedSession.buckets),
+      ...valuesFor(matchedSession),
       updatedAt: matchedSession.updatedAt,
     } : null;
 
@@ -442,21 +490,31 @@ export function createTokenStatsService({
     if (focusedSession) {
       const fRate = `${(focusedSession.cacheRate * 100).toFixed(1)}%`;
       lines.push(
-        `- **当前聚焦会话**: ${focusedSession.title} (\`${focusedSession.mainModel}\`) — ${focusedSession.total.toLocaleString('en-US')} tokens（输入 ${fmtCompact(focusedSession.buckets.input)} · 缓存读取 ${fmtCompact(focusedSession.buckets.cacheRead)} · 输出 ${fmtCompact(focusedSession.buckets.output)}，缓存命中率 ${fRate}${focusedSession.peakInput > 0 ? `，峰值上下文 ${fmtCompact(focusedSession.peakInput)}` : ''}，估算成本 ${fmtMoneyVal(focusedSession.cost, currency)}${focusedSession.saved > 0 ? `，缓存已省 ${fmtMoneyVal(focusedSession.saved, currency)}` : ''}）`,
+        `- **当前聚焦会话**: ${focusedSession.title} (\`${focusedSession.mainModel}\`) — ${focusedSession.total.toLocaleString('en-US')} tokens（输入 ${fmtCompact(focusedSession.buckets.input)} · 缓存读取 ${fmtCompact(focusedSession.buckets.cacheRead)} · 缓存写入 ${fmtCompact(focusedSession.buckets.cacheWrite)} · 输出 ${fmtCompact(focusedSession.buckets.output)}，缓存命中率 ${fRate}${focusedSession.peakInput > 0 ? `，当前上下文 ${fmtCompact(focusedSession.lastInput)}，峰值上下文 ${fmtCompact(focusedSession.peakInput)}` : ''}，估算成本 ${costText(focusedSession)}${focusedSession.saved > 0 ? `，缓存已省 ${fmtMoneyVal(focusedSession.saved, currency)}` : ''}）`,
       );
+    } else if (sessionId || useHost) {
+      lines.push('- 未找到指定会话的用量记录。以下为所选数据源的汇总。');
     }
     lines.push(
       `- **总 Token**: ${totals.total.toLocaleString('en-US')}（输入 ${fmtCompact(totals.input)} · 缓存读取 ${fmtCompact(totals.cacheRead)} · 缓存写入 ${fmtCompact(totals.cacheWrite)} · 输出 ${fmtCompact(totals.output)}，缓存命中率 ${cacheRate}${totalSaved > 0 ? `，缓存累计省 ${fmtMoneyVal(totalSaved, currency)}` : ''}）`,
       `- **会话 / 请求**: ${counts.sessions} 个会话（今日活跃 ${counts.activeToday}，有消耗 ${counts.withUsage}） / ${totals.requests} 次请求`,
-      `- **今日 / 本月 / 近 ${days} 天**: ${fmtCompact(windows.today.total)} (${fmtMoneyVal(todayCost, currency)}) / ${fmtCompact(windows.monthToDate.total)} (${fmtMoneyVal(mtdCost, currency)}) / ${fmtCompact(windowTokens)} (${windowRequests} 次请求)`,
+      `- **今日 / 本月 / 近 ${days} 天**: ${fmtCompact(windows.today.total)} (${costText(today)}) / ${fmtCompact(windows.monthToDate.total)} (${costText(month)}) / ${fmtCompact(windowTokens)} (${windowRequests} 次请求)`,
       `- **累计估算成本**: ${fmtMoneyVal(totalCost, currency)}${settings.mode === 'official' ? `（已计价 ${(snap.pricing.coverage.pricedShare * 100).toFixed(1)}%，未计价 ${fmtCompact(snap.pricing.coverage.unpricedTokens)}）` : '（自定义单价）'}`,
+      budgetLine(monthlyBudget, settings.budget, currency),
     );
+    if (settings.mode === 'official' && totals.unpriced > 0) {
+      lines.push('- 未计价用量不计入估算成本、缓存节省和预算。可在面板中设置自定义单价。');
+    }
 
     const indexing = indexingInfo(activeSource);
     if (indexing.error || indexing.failed) {
       lines.push('- 部分会话日志读取失败，用量可能不完整。');
-    } else if (!counts.sessions && (WORKBUDDY_SOURCES.includes(activeSource) || WORKBUDDY_SOURCES.includes(host))) {
+    } else if (!counts.sessions) {
       lines.push('- 未找到对应版本的本地会话日志。请在该客户端完成一次对话后刷新。');
+    }
+    if (ANTIGRAVITY_SOURCES.includes(activeSource) ||
+      (activeSource === 'all' && snap.fullSessions.some(s => ANTIGRAVITY_SOURCES.includes(s.source)))) {
+      lines.push('- Antigravity 成本和缓存节省按模型单价估算。套餐用量及积分扣除以客户端为准。');
     }
     if (WORKBUDDY_SOURCES.includes(activeSource) ||
       (activeSource === 'all' && snap.fullSessions.some(s => WORKBUDDY_SOURCES.includes(s.source)))) {
@@ -466,14 +524,14 @@ export function createTokenStatsService({
     if (topModels.length > 0) {
       lines.push('', '### 模型分布');
       for (const m of topModels) {
-        lines.push(`- \`${m.model}\`: ${fmtCompact(m.total)} (${(m.share * 100).toFixed(1)}%, ${m.requests} reqs)`);
+        lines.push(`- \`${m.model}\`: ${fmtCompact(m.total)} (${(m.share * 100).toFixed(1)}%, ${m.requests} reqs) · ${costText(m)}`);
       }
     }
     if (topSessions.length > 0) {
       lines.push('', `### Top ${topSessions.length} 会话`);
       for (const s of topSessions) {
         const label = activeSource === 'all' ? '[' + SOURCE_LABELS[s.source] + '] ' : '';
-        lines.push(`- ${label}**${s.title}** (\`${s.mainModel}\`): ${fmtCompact(s.total)} · ${s.requests} reqs`);
+        lines.push(`- ${label}**${s.title}** (\`${s.mainModel}\`): ${fmtCompact(s.total)} · ${s.requests} reqs · ${costText(s)}`);
       }
     }
 
@@ -496,8 +554,14 @@ export function createTokenStatsService({
           mode: settings.mode,
           currency,
           budget: settings.budget,
+          monthlyBudget,
+          totalCost,
+          todayCost: today.cost,
           cacheSaved: totalSaved,
-          coverage: snap.pricing.coverage,
+          coverage: settings.mode === 'official' ? snap.pricing.coverage : {
+            totalTokens: totals.total, pricedTokens: totals.total, pricedShare: totals.total ? 1 : 0,
+            unpricedTokens: 0, unpricedModels: [],
+          },
         },
         focusedSession,
         topModels,
@@ -534,20 +598,21 @@ export function createTokenStatsService({
     if (sort === 'cost') {
       const costs = new Map(filtered.map((s) => [s, sessionCost(settings, snap.pricing, s)]));
       filtered.sort((a, b) => costs.get(b) - costs.get(a));
-    } else if (sort === 'updatedAt' || sort === 'createdAt') {
+    } else if (sort === 'cacheRate') {
+      filtered.sort((a, b) => cacheRateOf(b.buckets) - cacheRateOf(a.buckets));
+    } else if (sort === 'peakInput' || sort === 'updatedAt' || sort === 'createdAt') {
       filtered.sort((a, b) => (b[sort] || 0) - (a[sort] || 0));
     }
 
     const isZh = String(lang).toLowerCase().startsWith('zh');
     const headers = isZh
-      ? ['数据源', '会话 ID', '会话', '模型', '创建时间', '最近活动', '模型请求', '输入(未缓存)', '缓存读取', '缓存写入', '输出', '其中推理', '总 Token', '估算成本', '币种 / 符号', '未计价', '读取异常']
-      : ['Source', 'Session ID', 'Session', 'Model', 'Created', 'Last active', 'Model requests', 'Input (uncached)', 'Cache read', 'Cache write', 'Output', 'incl. reasoning', 'Total tokens', 'Est. cost', 'Currency / symbol', 'unpriced', 'Read errors'];
+      ? ['数据源', '会话 ID', '会话', '模型', '创建时间', '最近活动', '模型请求', '输入(未缓存)', '缓存读取', '缓存写入', '输出', '其中推理', '总 Token', '估算成本', '币种 / 符号', '未计价', '读取异常', '当前上下文', '峰值上下文', '缓存命中率 (%)', '缓存已省']
+      : ['Source', 'Session ID', 'Session', 'Model', 'Created', 'Last active', 'Model requests', 'Input (uncached)', 'Cache read', 'Cache write', 'Output', 'incl. reasoning', 'Total tokens', 'Est. cost', 'Currency / symbol', 'unpriced', 'Read errors', 'Latest context', 'Peak context', 'Cache hit rate (%)', 'Cache saved'];
 
     const lines = [headers.map(csvCell).join(',')];
     const fmtIso = (ts) => (ts ? new Date(ts).toISOString() : '');
     for (const row of filtered) {
-      const unknown = official && row.total > 0 && row.total === row.unpriced;
-      const costVal = unknown ? '' : Number(sessionCost(settings, snap.pricing, row).toFixed(10));
+      const { cost, saved, unpriced } = pricedValues(settings, snap.pricing, row);
       lines.push([
         row.source || activeSource,
         row.id,
@@ -562,10 +627,14 @@ export function createTokenStatsService({
         row.buckets.output,
         row.buckets.reasoning,
         row.total,
-        costVal,
+        cost == null ? '' : Number(cost.toFixed(10)),
         currency,
-        official ? row.unpriced : 0,
+        unpriced,
         row.error ? (isZh ? '读取异常' : 'Read errors') : '',
+        row.lastInput ?? 0,
+        row.peakInput ?? 0,
+        Number((cacheRateOf(row.buckets) * 100).toFixed(6)),
+        saved == null ? '' : Number(saved.toFixed(10)),
       ].map(csvCell).join(','));
     }
 

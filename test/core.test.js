@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAggregate, createSessionState, dayKey, foldEvent, streamUsage } from '../stats-core.js';
-import { priceSample, isDeepSeekPeak } from '../stats-pricing.js';
+import { basisFor, currencyFor, priceSample, isDeepSeekPeak } from '../stats-pricing.js';
 
 process.env.TZ = 'America/New_York';
 const now = new Date(2026, 11, 10, 12).getTime();
@@ -106,6 +106,39 @@ test('pricing snapshot boundaries keep unpriced usage and proxy costs separate',
   assert.equal(priceSample('deepseek-flash', at('2026-09-10T03:59'), b).unpriced, 1000000);
   assert.equal(priceSample('proxy/deepseek-flash', at('2026-11-02T01:00'), b).cnyProxy, 2);
   assert.equal(priceSample('google/gemini-3.8-flash', at('2027-01-01T00:00'), b).usd, 1.5);
+});
+
+test('Antigravity thinking-level aliases use the dated underlying Gemini API price', () => {
+  const b = { input: 1e6, output: 1e6, cacheRead: 1e6, cacheWrite: 0 };
+  const cases = [
+    ['gemini-4-argon', '2026-10-13', ['low', 'medium', 'high'], 2, 0.10, 10],
+    ['gemini-4-hydrogen', '2026-11-12', ['low', 'medium', 'high', 'xhigh'], 1.50, 0.075, 7.50],
+    ['gemini-4-neon', '2026-11-18', ['low', 'medium', 'high', 'xhigh'], 3, 0.15, 15],
+    ['gemini-helium', '2026-12-18', ['minimal', 'low', 'medium', 'high', 'xhigh'], 1.50, 0.075, 7.50],
+  ];
+  for (const [id, from, levels, input, cache, output] of cases) {
+    const start = Date.parse(from);
+    assert.equal(basisFor(`google/${id}`), 'official-direct');
+    assert.equal(priceSample(`google/${id}`, start, b).usd, input + cache + output);
+    for (const level of levels) {
+      const alias = `${id}-${level}`;
+      assert.equal(basisFor(alias), 'official-underlying-proxy');
+      assert.equal(currencyFor(alias), 'USD');
+      assert.equal(priceSample(alias, start - 1, b).unpriced, 3e6);
+      const value = priceSample(alias, start, b);
+      assert.equal(value.usdProxy, input + cache + output);
+      assert.equal(value.usd, 0);
+      assert.equal(value.unpriced, 0);
+      assert.equal(value.usdSaved, input - cache);
+    }
+  }
+  assert.equal(priceSample('gemini-4-argon-high', Date.parse('2026-12-01') - 1, b).usdProxy, 12.1);
+  assert.equal(priceSample('gemini-4-argon-high', Date.parse('2026-12-01'), b).usdProxy, 24.2);
+  assert.equal(priceSample('gemini-4-argon-high', Date.parse('2026-12-15'), b).unpriced, 3e6);
+  for (const id of ['gemini-4-hydrogen-tiered-high', 'gemini-4-neon-experimental', 'gemini-pro-orchestrator-neon']) {
+    assert.equal(basisFor(id), null);
+    assert.equal(priceSample(id, Date.parse('2026-12-22'), b).unpriced, 3e6);
+  }
 });
 
 test('cache savings reflect exact peak/off-peak and flat input-minus-cache differentials', () => {

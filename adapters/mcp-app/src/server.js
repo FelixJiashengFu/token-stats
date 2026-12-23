@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import pkg from '../package.json' with { type: 'json' };
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -18,7 +19,7 @@ import {
   registerAppTool,
 } from '@modelcontextprotocol/ext-apps/server';
 import { createTokenStatsService } from './service.js';
-import { sourcesForHost, WORKBUDDY_SOURCES } from './source-catalog.js';
+import { ANTIGRAVITY_SOURCES, sourcesForHost, WORKBUDDY_SOURCES } from './source-catalog.js';
 
 const APP_URI = 'ui://token-stats/app.html';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -29,6 +30,7 @@ function parseArgs(argv) {
     dataDir: '',
     host: 'generic',
     antigravityDir: process.env.TOKEN_STATS_ANTIGRAVITY_DIR || join(homedir(), '.gemini', 'antigravity'),
+    antigravityCliDir: process.env.TOKEN_STATS_ANTIGRAVITY_CLI_DIR || join(homedir(), '.gemini', 'antigravity-cli'),
     dshDir: process.env.TOKEN_STATS_DSH_DIR || join(homedir(), '.dsh'),
     museDir: process.env.TOKEN_STATS_MUSE_DIR || join(homedir(), '.muse-harness'),
     workbuddyDir: process.env.TOKEN_STATS_WORKBUDDY_DIR || join(homedir(), '.workbuddy'),
@@ -43,6 +45,8 @@ function parseArgs(argv) {
     else if (arg === '--host' && argv[i + 1]) result.host = argv[++i];
     else if (arg.startsWith('--antigravity-dir=')) result.antigravityDir = arg.slice('--antigravity-dir='.length);
     else if (arg === '--antigravity-dir' && argv[i + 1]) result.antigravityDir = argv[++i];
+    else if (arg.startsWith('--antigravity-cli-dir=')) result.antigravityCliDir = arg.slice('--antigravity-cli-dir='.length);
+    else if (arg === '--antigravity-cli-dir' && argv[i + 1]) result.antigravityCliDir = argv[++i];
     else if (arg.startsWith('--dsh-dir=')) result.dshDir = arg.slice('--dsh-dir='.length);
     else if (arg === '--dsh-dir' && argv[i + 1]) result.dshDir = argv[++i];
     else if (arg.startsWith('--muse-dir=')) result.museDir = arg.slice('--muse-dir='.length);
@@ -90,12 +94,22 @@ const service = createTokenStatsService(args);
 const isWorkBuddy = WORKBUDDY_SOURCES.includes(args.host);
 const sourceSchema = z.enum(sourcesForHost(args.host)).optional().describe(
   'workbuddy = WorkBuddy China (国内版), workbuddy-ai = WorkBuddy International (国际版). '
-  + (isWorkBuddy ? 'all = both editions.' : 'Also supports antigravity, dsh (DeepSeek Harness), muse (Muse Harness) and all.'),
+  + (isWorkBuddy ? 'all = both editions.' : 'Also supports antigravity (desktop), antigravity-cli (CLI logs), dsh (DeepSeek Harness), muse (Muse Harness) and all.'),
 );
+
+// Conversation metadata belongs to one tools/call. Never store it in settings or a shared snapshot.
+function conversationId(extra, source) {
+  if (args.host !== 'antigravity' || (source && source !== 'all' && !ANTIGRAVITY_SOURCES.includes(source))) return '';
+  for (const key of ['antigravity.google/conversation_id', 'antigravity.google/root_conversation_id']) {
+    const id = extra?._meta?.[key];
+    if (typeof id === 'string' && id.trim()) return id.trim();
+  }
+  return '';
+}
 
 const server = new McpServer({
   name: 'token-stats',
-  version: '2.0.0',
+  version: pkg.version,
 });
 
 registerAppResource(
@@ -134,7 +148,7 @@ registerAppTool(
   'open_token_stats',
   {
     title: 'Token Stats · Token 统计',
-    description: 'Open Token Stats for local usage including WorkBuddy China and International. Shows focused session stats first with click-to-flip to total tokens. Returns a text summary even without MCP Apps support. Costs are model estimates, not WorkBuddy credits.',
+    description: 'Open the Token Stats dashboard for local sessions, context, cache savings, rankings and monthly budget. In Antigravity omit sessionId to follow the host conversation. Returns a text summary in clients without MCP Apps. Costs use model prices and exclude subscription credits.',
     inputSchema: {
       source: sourceSchema,
       sessionId: z.string().optional().describe('Optional session or conversation ID to display on the hero session flip card.'),
@@ -149,21 +163,23 @@ registerAppTool(
       ...(!isWorkBuddy && {
         'com.google.antigravity/ui': {
           entrypoints: [
-            { type: 'aux_pane', title: 'Token 统计', hideFloatingComposer: true },
+            { type: 'aux_pane', title: 'Token 统计' },
             { type: 'global', title: 'Token 统计' },
           ],
         },
       }),
     },
   },
-  async ({ source, sessionId, range, query, model } = {}) => {
+  async ({ source, sessionId, range, query, model } = {}, extra) => {
     try {
-      const summary = await service.getSummary({ source, sessionId, days: 30, limit: 8 });
+      const hostSessionId = conversationId(extra, source);
+      const summary = await service.getSummary({ source, sessionId, hostSessionId, days: 30, limit: 8 });
       return okResult(
         {
           host: args.host,
           initialSource: source || summary.structured.activeSource,
           initialSessionId: sessionId || '',
+          hostSessionId: conversationId(extra, summary.structured.activeSource),
           initialRange: range || '',
           initialQuery: query || '',
           initialModel: model || '',
@@ -189,9 +205,9 @@ server.registerTool(
       limit: z.number().int().min(1).max(100).optional().describe('Maximum models and sessions to list (default 10).'),
     },
   },
-  async ({ source, sessionId, days = 30, limit = 10 } = {}) => {
+  async ({ source, sessionId, days = 30, limit = 10 } = {}, extra) => {
     try {
-      const summary = await service.getSummary({ source, sessionId, days, limit });
+      const summary = await service.getSummary({ source, sessionId, hostSessionId: conversationId(extra, source), days, limit });
       return okResult(summary.structured, summary.markdown);
     } catch (err) {
       return errResult(err);
@@ -214,9 +230,9 @@ function registerAppOnlyTool(name, description, inputSchema, handler) {
         },
       },
     },
-    async (input) => {
+    async (input, extra) => {
       try {
-        const data = await handler(input || {});
+        const data = await handler(input || {}, extra);
         return okResult(data);
       } catch (err) {
         return errResult(err);
@@ -233,7 +249,11 @@ registerAppOnlyTool(
     revision: z.string().optional(),
     force: z.boolean().optional(),
   },
-  ({ source, revision, force }) => service.getStats({ source, revision, force }),
+  async ({ source, revision, force }, extra) => {
+    const stats = await service.getStats({ source, revision, force });
+    const hostSessionId = conversationId(extra, stats.activeSource);
+    return hostSessionId ? { ...stats, hostSessionId } : stats;
+  },
 );
 
 registerAppOnlyTool(
@@ -272,7 +292,7 @@ registerAppOnlyTool(
     query: z.string().optional(),
     model: z.string().optional(),
     filter: z.enum(['allSessions', 'live', 'notPriced', 'failed']).optional(),
-    sort: z.enum(['total', 'cost', 'updatedAt', 'createdAt']).optional(),
+    sort: z.enum(['total', 'cost', 'updatedAt', 'createdAt', 'cacheRate', 'peakInput']).optional(),
     lang: z.string().optional(),
   },
   (input) => service.exportCsv(input),

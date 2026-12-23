@@ -1,12 +1,12 @@
 {
   "name": "@jiashengfu/token-stats-mcp-app",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Token Stats MCP App (SEP-1865) and local dashboard for WorkBuddy China, WorkBuddy International, Antigravity, DeepSeek Harness and Muse Harness.",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/mcp-app.test.mjs test/workbuddy.test.mjs test/workbuddy-install.test.mjs",
+    "test": "node --test test/*.test.mjs",
     "test:browser": "node --test test/browser.mjs",
     "sync:workbuddy": "node dist/workbuddy.mjs",
     "sync:antigravity": "node ../antigravity-plugin/scripts/sync.mjs"

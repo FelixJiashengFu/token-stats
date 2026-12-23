@@ -19,7 +19,7 @@ for (const file of ['server.mjs', 'app.html']) {
 await cp(ROOT_ICON, join(PLUGIN_DIR, 'assets', 'logo.svg'), { force: true });
 
 await mkdir(TARGET_LIVE, { recursive: true });
-for (const item of ['plugin.json', 'mcp_config.json', 'assets', 'skills']) {
+for (const item of ['mcp_config.json', 'assets', 'skills']) {
   await cp(join(PLUGIN_DIR, item), join(TARGET_LIVE, item), { recursive: true, force: true });
 }
 await mkdir(join(TARGET_LIVE, 'dist'), { recursive: true });
@@ -28,11 +28,13 @@ for (const file of ['app.html', 'server.mjs']) {
     await cp(join(PLUGIN_DIR, 'dist', file), join(TARGET_LIVE, 'dist', file), { force: true });
   } catch (err) {
     if (err.code === 'EBUSY' || err.code === 'EPERM') {
-      console.warn(`Skipped locked live file ${file} (running in Antigravity); restart MCP server to update.`);
+      throw new Error(`Cannot replace ${file}. Close the Token Stats MCP server and rerun the sync.`, { cause: err });
     } else {
       throw err;
     }
   }
 }
 
+// Only advertise the new version after both runtime files have been copied.
+await cp(join(PLUGIN_DIR, 'plugin.json'), join(TARGET_LIVE, 'plugin.json'), { force: true });
 console.log(`Synced Antigravity plugin to ${PLUGIN_DIR} and ${TARGET_LIVE}`);

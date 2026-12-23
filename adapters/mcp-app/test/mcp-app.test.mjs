@@ -178,6 +178,7 @@ async function setupFixture(t) {
         '--workbuddy-dir', join(base, 'cn'),
         '--workbuddy-ai-dir=' + join(base, 'intl'),
         `--antigravity-dir=${agyDir}`,
+        `--antigravity-cli-dir=${join(base, 'antigravity-cli')}`,
         `--dsh-dir=${dshDir}`,
         `--muse-dir=${museDir}`,
         '--no-telemetry',
@@ -202,7 +203,7 @@ test('MCP App initializes, exposes Antigravity entrypoints, aggregates multi-sou
   assert.ok(openTool, 'open_token_stats must be registered');
   assert.equal(openTool._meta?.ui?.resourceUri, 'ui://token-stats/app.html');
   assert.deepEqual(openTool._meta?.['com.google.antigravity/ui']?.entrypoints, [
-    { type: 'aux_pane', title: 'Token 统计', hideFloatingComposer: true },
+    { type: 'aux_pane', title: 'Token 统计' },
     { type: 'global', title: 'Token 统计' },
   ]);
 
@@ -238,7 +239,8 @@ test('MCP App initializes, exposes Antigravity entrypoints, aggregates multi-sou
   assert.equal(agyStats.counts.live, 1);
   assert.ok(agyStats.models.some((m) => m.model === 'antigravity/checkpoint' && m.total === 600));
   const conv2 = agyStats.sessions.find((s) => s.id === 'agy-conv-2');
-  assert.equal(conv2.title, '[research] Research subagent run');
+  assert.equal(conv2.title, '[research] agy-conv');
+  assert.ok(!JSON.stringify(agyStats).includes('Research subagent run'));
 
   // Conditional poll with same revision omits heavy arrays
   const unchangedRes = (await client.callTool({
@@ -353,6 +355,37 @@ test('MCP App initializes, exposes Antigravity entrypoints, aggregates multi-sou
   assert.equal(openFocused.isError, undefined);
   assert.equal(openFocused.structuredContent.initialSessionId, 'agy-conv-2');
   assert.equal(openFocused.structuredContent.summary.focusedSession?.id, 'agy-conv-2');
+});
+
+test('Antigravity passes per-call conversation IDs without leaking focus to a different pane or source', async (t) => {
+  const f = await setupFixture(t);
+  const client = await f.connectClient();
+  t.after(() => client.close());
+  const current = { 'antigravity.google/conversation_id': 'agy-conv-2', 'antigravity.google/root_conversation_id': 'agy-conv-1' };
+  const call = async (name, args = {}, _meta) => {
+    const result = await client.callTool({ name, arguments: args, _meta });
+    assert.ok(!result.isError, result.content[0].text.slice(0, 100));
+    return result.structuredContent;
+  };
+  const opened = await call('open_token_stats', {}, current);
+  assert.equal(opened.hostSessionId, 'agy-conv-2');
+  assert.equal(opened.summary.focusedSession.id, 'agy-conv-2');
+  const summary = await call('get_token_stats_summary', {}, { 'antigravity.google/root_conversation_id': 'agy-conv-1' });
+  assert.equal(summary.focusedSession.id, 'agy-conv-1');
+  assert.equal((await call('open_token_stats', { sessionId: 'agy-conv-3' }, current)).summary.focusedSession.id, 'agy-conv-3');
+  assert.equal((await call('open_token_stats')).summary.focusedSession, null);
+  assert.equal((await call('open_token_stats', { source: 'muse' }, current)).hostSessionId, '');
+  const dashboard = await call('ts_get_stats', {}, current);
+  assert.equal(dashboard.hostSessionId, 'agy-conv-2');
+  const refreshed = await call('ts_get_stats', { revision: dashboard.revision }, { 'antigravity.google/conversation_id': 'agy-conv-3' });
+  assert.equal(refreshed.unchanged, true);
+  assert.equal(refreshed.hostSessionId, 'agy-conv-3');
+  assert.equal((await call('ts_get_stats', { revision: dashboard.revision })).hostSessionId, undefined);
+  for (const sort of ['cacheRate', 'peakInput']) {
+    const csv = await call('ts_export_csv', { sort });
+    assert.equal(csv.rowCount, 3);
+    assert.ok(csv.csv.includes('峰值上下文'));
+  }
 });
 
 test('WorkBuddy stdio hosts default to their own edition, isolate other products and save the selected source', async (t) => {

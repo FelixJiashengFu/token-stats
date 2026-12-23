@@ -2,9 +2,9 @@
 
 使用 **WorkBuddy 国内版或国际版**，请直接看 [WorkBuddy 连接器](#workbuddy)。使用 Antigravity 请看 [MCP App](#antigravity)。下面的 npm 安装命令和第 1 至 4 步适用于 DeepSeek Harness。
 
-**[npm 包](https://www.npmjs.com/package/@jiashengfu/token-stats)** · **[下载 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)** · **[返回项目介绍](README.md)**
+**[Antigravity 插件 ZIP](https://github.com/FelixJiashengFu/token-stats/releases/download/v2.1.0/token-stats-antigravity-v2.1.0.zip)** · **[Harness 插件 ZIP](https://github.com/FelixJiashengFu/token-stats/releases/download/v2.1.0/token-stats-harness-v2.1.0.zip)** · [npm 包](https://www.npmjs.com/package/@jiashengfu/token-stats) · [返回项目介绍](README.md)
 
-**安装 Harness 仓库版 2.0.0** 可直接[下载 ZIP](https://github.com/FelixJiashengFu/token-stats/archive/refs/heads/main.zip)，然后按下文第 1 至 4 步安装。源码包内已有客户端，无需执行 npm 构建。npm 渠道以注册表中实际发布的版本为准。
+**安装 Harness v2.1.0** 可直接下载上方的 Harness 插件 ZIP，然后按下文第 1 至 4 步安装。包内已有客户端，无需执行 npm 构建。npm 渠道以注册表中实际发布的版本为准。
 
 ## 通过 npm 安装已发布版
 
@@ -36,12 +36,12 @@ Harness 侧边栏需要对应的宿主。使用 WorkBuddy 无需安装 DeepSeek 
 
 ## 2. 下载并解压
 
-点击上方 **下载 ZIP**，或在仓库首页选择 **Code → Download ZIP**，然后解压。
+点击上方 **Harness 插件 ZIP**，或在仓库首页选择 **Code → Download ZIP**，然后解压。
 
-安装时请选择同时包含下面这些文件的文件夹，通常叫 `token-stats-main`：
+安装时请选择同时包含下面这些文件的文件夹。安装包中名为 `token-stats`，主分支源码包中名为 `token-stats-main`。
 
 ```text
-token-stats-main/
+token-stats/
 ├── package.json
 ├── cordis.patch.yml
 ├── index.js
@@ -140,21 +140,42 @@ dsh plugin --profile web add @jiashengfu/token-stats@latest
 
 ## 安装为 Antigravity 插件（MCP App）
 
-如需在 **Antigravity** 中使用（在右侧辅助栏 `aux_pane` 和左侧栏全局入口打开「Token 统计」）：
+按 [Google 的 MCP Apps 文档](https://antigravity.google/docs/mcp-apps/)，交互面板需要 Antigravity App 2.34.0 或更新版本。Antigravity IDE 和 CLI 支持文本查询。
 
-1. 确认本机已安装 Node.js 22+（推荐 Node 24，需内置 `node:sqlite` 与 `zlib.zstdDecompress` 支持）。
-2. 构建并同步安装到本地 Antigravity 插件目录 `~/.gemini/config/plugins/token-stats`：
+### 使用预构建安装包
+
+1. [下载 token-stats-antigravity-v2.1.0.zip](https://github.com/FelixJiashengFu/token-stats/releases/download/v2.1.0/token-stats-antigravity-v2.1.0.zip)。此文件已包含 `dist/server.mjs` 和 `dist/app.html`。GitHub 自动生成的 Source code 压缩包需要另行构建。
+2. 解压，将整个 `token-stats` 文件夹放入 Windows 的 `%USERPROFILE%\.gemini\config\plugins\` 或 macOS 的 `~/.gemini/config/plugins/`。确认 `plugin.json` 与 `dist/` 位于同一层。升级时先关闭旧版 MCP 服务，将旧文件夹备份到插件目录之外，再放入新版本。
+3. 在 Plugins → Installed 中查找 **Token Stats · Token 统计**。有 CLI 时可运行 `agy plugin list --json` 确认 `token-stats` 已启用。更新后若仍显示旧版，进入该插件的 MCP → ⋮ → Restart，关闭后重新打开面板。
+4. 点击左侧 Plugins → **Token 统计** 打开全页，或从对话侧栏的「+」打开。对话示例有「打开 Token 统计，查看当前会话的上下文和缓存命中率」和「用 Token Stats 汇总本月估算费用，并列出历史用量最高的五场会话」。
+
+插件使用 `node` 运行。建议安装 Node.js 24。若无法启动或读取标题，请检查 `node --version`，确认运行环境支持 `node:sqlite`。
+
+### 从源码构建
+
+使用 Node.js 24，在[源码](https://github.com/FelixJiashengFu/token-stats/archive/refs/tags/v2.1.0.zip)根目录运行以下命令。已安装预构建包的用户可跳过此步骤。
 
 ```bash
-git clone https://github.com/FelixJiashengFu/token-stats.git
-cd token-stats/adapters/mcp-app
+cd adapters/mcp-app
 npm ci --ignore-scripts
 npm run build
 npm run sync:antigravity
 ```
 
-3. 安装完成后，Antigravity 会自动发现 `~/.gemini/config/plugins/token-stats/`。可在顶部「+」面板菜单或左侧栏打开 **Token 统计**，或在对话中直接让 AI 打开 Token 统计面板或查询用量摘要。
-4. 数据源可在面板顶部切换：**Antigravity**（读取 `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` 与 `conversation_summaries.db`）、**DeepSeek**（`~/.dsh/sessions`）、**Muse**（`~/.muse-harness/sessions`）、**WorkBuddy 国内版**、**WorkBuddy 国际版**或**全部汇总**。月度预算与自定义单价保存在 `${PLUGIN_DATA}/settings.json`。
+如果同步时提示文件被占用，先关闭 Token Stats 的 MCP 服务，重新执行 `npm run sync:antigravity`，再按上面的第 3、4 步检查并打开插件。
+
+### 数据范围与使用提示
+
+| 面板来源 | 工具参数 `source` | 本地日志根目录 |
+| --- | --- | --- |
+| Antigravity 桌面 | `antigravity` | `~/.gemini/antigravity` |
+| AGY CLI | `antigravity-cli` | `~/.gemini/antigravity-cli` |
+
+首次默认打开桌面端。只扫描选中的来源。选择「全部」时还会包含 Harness 和 WorkBuddy 日志。两个 Antigravity 目录均优先使用 `brain/*/.system_generated/logs/transcript.jsonl`，缺失时才读取同目录下的 `transcript_full.jsonl`。相同会话中同一步骤编号、类型和时间戳的重复报告以最后一次为准。会话标题和状态来自只读的 `conversation_summaries.db`，缺少标题时显示代理名或 ID，不使用聊天预览。没有记录的用量无法还原。
+
+- **定位对话**。明确指定的 `sessionId` 优先。宿主传入会话 ID 时可定位当前对话，未提供时会注明「最近活跃会话」或显示总量。找不到指定 ID 时会提示，可按 `R` 刷新。点排行「查看」固定会话，按 `F` 翻转至总量。
+- **价格与预算**。已知模型按底层 API 参考价估算，无法识别的用量显示未计价。可在「价格与预算设置」中设置每百万 Token 单价与月度上限，填 0 关闭提醒。保存后设置写入 `${PLUGIN_DATA}/settings.json`，可跨重启使用。实际积分扣费请查看 Antigravity。
+- **导出**。CSV 包含全部筛选结果及当前排序，保留会话 ID 和标题。若内嵌面板限制下载，请点「复制 CSV」。若剪贴板受限，可在出现的文本框中手动复制。
 
 <a id="workbuddy"></a>
 
